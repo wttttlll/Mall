@@ -45,6 +45,14 @@
             <artifactId>mall-api-payment</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-user</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-product</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
         </dependency>

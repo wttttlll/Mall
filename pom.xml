@@ -21,6 +21,8 @@
     <modules>
         <module>mall-common</module>
         <module>mall-api</module>
+        <module>mall-user</module>
+        <module>mall-product</module>
         <module>mall-app</module>
     </modules>
 
