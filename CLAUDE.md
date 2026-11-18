@@ -4,7 +4,7 @@
 
 ## 1. 项目定位
 
-MallAgent 是从零开发的 Java 电商后端，采用模块化单体架构，只有一个 Spring Boot 启动应用。业务设计参考 [macrozheng/mall](https://github.com/macrozheng/mall)，但不复制其代码、包结构或实现。
+MallAgent 是从零开发的 Java 电商后端。迁移前为模块化单体（一个 Spring Boot 启动应用）；2026-11-18 起按 `docs/microservices/migration-plan.md` 增量演进为 Spring Cloud 微服务，迁移期间保留可回滚的单体基线。业务设计参考 [macrozheng/mall](https://github.com/macrozheng/mall)，但不复制其代码、包结构或实现。
 
 当前范围：Java 后端 MVP（阶段 0–9）+ Vue 3 前端 MVP。前端位于 `frontend/`，已实现登录/注册、商品公开浏览、购物车、结算下单、订单、模拟支付、发货/确认收货、整单售后与模拟退款、个人中心、商品收藏、商品评价和收货地址管理。Python AI Agent 另行规划，不预埋代码。
 
@@ -13,41 +13,74 @@ MallAgent 是从零开发的 Java 电商后端，采用模块化单体架构，�
 | 类别 | 选型 |
 | --- | --- |
 | 语言 | Java 21 |
-| 框架 | Spring Boot 3.x |
-| 构建 | Maven 单模块（单 JAR） |
+| 框架 | Spring Boot 3.5.x（当前 3.5.16） |
+| 构建 | Maven 多模块（Phase 1 起）；迁移过渡期保留 `mall-app` 单 JAR |
+| 微服务 | Spring Cloud 2025.0.x、Spring Cloud Alibaba 2025.0.0.0、Nacos 3.0.3、Spring Cloud Gateway、OpenFeign、Spring Cloud LoadBalancer |
 | ORM | MyBatis-Plus |
-| 数据库 | MySQL 8 |
+| 数据库 | MySQL 8；每个服务独立 schema 与数据库账号 |
 | 缓存 | Redis |
-| 消息队列 | RabbitMQ |
-| 认证授权 | Spring Security + JWT（JJWT 0.12.7） |
-| 数据库迁移 | Flyway |
+| 消息队列 | RabbitMQ + 事务性 Outbox |
+| 认证授权 | Spring Security + JWT（JJWT 0.12.7；优先 RS256） |
+| 数据库迁移 | Flyway；每个服务独立管理迁移脚本 |
 | API 文档 | Springdoc OpenAPI |
 | 测试 | JUnit 5 + Spring Boot Test + MockMvc + Mockito（随 starter-test），不使用 Testcontainers |
-| 本地基础设施 | Docker Compose |
+| 本地基础设施 | Docker Compose + Nacos |
 | 辅助工具 | Lombok（仅用于实体/DTO，减少样板代码） |
 | 前端（MVP） | Vue 3 + Vite + Vue Router + Pinia + Axios，位于 `frontend/` |
 
 约束：
 
-- 不擅自升级、替换或新增核心技术组件。
-- 新增依赖（如 MapStruct、Testcontainers、Redisson）必须先说明用途和影响，获得技术负责人确认；Lombok 已确认引入。
-- 不引入微服务、注册中心、API 网关、Elasticsearch、Nacos 等组件。
+- 不擅自升级、替换或新增核心技术组件；Spring Cloud / SCA / Nacos 的版本以 `docs/microservices/target-architecture.md` 的最终矩阵为准。
+- 新增依赖（如 MapStruct、Testcontainers、Redisson、Seata、Sentinel）必须先说明用途和影响，获得技术负责人确认；Lombok 已确认引入。
+- 当前正式任务是微服务迁移，禁止增加优惠券、秒杀、Elasticsearch、AI Agent 等新业务功能；迁移完成后再按优先级扩展。
 - Vue 前端 MVP 已实现于 `frontend/`；Python AI Agent 另行设计，不预埋代码。
+
+### 2.1 微服务迁移长期约束（2026-11-18 起）
+
+1. 基于已有项目**增量迁移**，禁止推倒重写。
+2. 原有业务功能不得丢失；公开 API 路径、请求参数、响应结构、错误码和权限码保持兼容。
+3. 不允许跨服务访问数据库；每个服务只能访问自己的 schema，禁止共享 Mapper、Entity、Service 实现类。
+4. 不允许为了测试通过而删除测试、跳过测试或弱化业务断言。
+5. 先完成微服务迁移，再增加新业务功能。
+6. 每个阶段必须经过真实测试和验收，通过后才能进入下一阶段。
+7. 测试结果及压测结果禁止虚构；必须记录真实命令、环境和输出。
+8. 未经技术负责人确认，不得擅自扩大开发范围或提前实施后续阶段。
+9. 禁止硬编码真实密钥、密码、Token 及敏感配置；敏感值只通过环境变量/Secret 注入。
+10. 事务、幂等、一致性以 `docs/microservices/distributed-consistency-design.md` 为准：服务内本地事务，服务间 Saga/TCC + 幂等 + 对账；不引入 XA/Seata。
+11. JWT、服务间认证、权限版本管理以 `docs/microservices/target-architecture.md` 和 `architecture-decisions.md` 为准；认证基础设施不可用时不得无条件放行受保护请求。
+12. 每阶段的状态、验收结果和遗留问题记录在 `docs/microservices/migration-progress.md`。
 
 ## 3. 架构规范
 
 ### 3.1 架构形态
 
-- 模块化单体：一个进程、一个启动应用、一个数据库。
-- 模块之间是进程内调用，不允许为了“解耦”引入 RPC 或消息中间件替代普通方法调用。
-- 使用本地数据库事务保证强一致；不引入分布式事务框架。
-- 跨模块异步协作使用 RabbitMQ，接受最终一致，但必须有幂等和补偿设计。
+- **目标形态**：Spring Cloud 微服务。8 个运行时服务：`mall-gateway`、`mall-user`、`mall-product`、`mall-inventory`、`mall-trade`（购物车 + 订单）、`mall-payment`、`mall-aftersale`、`mall-content`（收藏 + 评价）。
+- **迁移期形态**：Phase 0–2 仍保留单 JAR 单体；Phase 3 起按 `docs/microservices/migration-plan.md` 逐服务剥离，`mall-app` 作为过渡聚合器，全部拆分完成后删除。
+- 服务内部使用本地数据库事务保证强一致；服务之间使用 Saga/TCC + 幂等 + 补偿 + 对账，接受最终一致；不引入 XA/Seata。
+- 跨服务异步协作使用 RabbitMQ + 事务性 Outbox；禁止在本地事务内直接发送 MQ 或调用 HTTP。
+- 不允许因为“微服务”而共享数据库、共享业务实现或把公共模块变成业务模块。
 
 ### 3.2 工程与包结构
 
-工程为**单 Maven 模块**：根 `pom.xml` 的 `artifactId` 为 `mallagent`、`packaging` 为 `jar`，不存在子模块 `pom.xml`。源码统一在根 `src/main/java`、`src/test/java`。
+**迁移前（Phase 0 基线）**：工程为单 Maven 模块，根 `pom.xml` 的 `artifactId` 为 `mallagent`、`packaging` 为 `jar`；源码在根 `src/main/java`、`src/test/java`。本文历史章节中的“模块”指 `com.mallagent.*` 包边界。
 
-本文中的“模块”指 `com.mallagent.*` 包边界，不是 Maven 子模块。按业务阶段逐步增加 `com.mallagent.module.*` 包，不提前创建后续包。
+**迁移后（Phase 1 起）**：根 `pom.xml` 为聚合父工程，模块结构以 `docs/microservices/target-architecture.md` 为准：
+
+```text
+mall-common/{mall-common-core, mall-common-web}
+mall-api/{mall-api-user, mall-api-product, mall-api-inventory, mall-api-trade, mall-api-payment}
+mall-gateway
+mall-user / mall-product / mall-inventory / mall-trade / mall-payment / mall-aftersale / mall-content
+mall-app        # 过渡期聚合启动器，全部拆分完成后删除
+```
+
+规则：
+
+- `mall-common-*` 只放通用能力，禁止放任何业务实体、Mapper、Service 或业务规则。
+- `mall-api-*` 只放 Feign 契约、DTO、错误码常量；禁止依赖任何服务的 `entity/mapper/service`。
+- 每个业务服务只依赖自己需要的 `mall-api-*`，不依赖其他服务的实现模块。
+- 迁移期间，单体内的跨模块调用继续通过 `api` 包；拆出服务后，`api` 实现替换为 Feign 适配器。
+- 禁止服务间循环依赖；新增依赖必须更新 `docs/microservices/module-dependency-analysis.md` 的依赖图。
 
 | 包 | 职责 | 引入阶段 |
 | --- | --- | --- |
@@ -111,7 +144,7 @@ com.mallagent.<module>
 ### 3.4 命名与坐标
 
 - groupId：`com.mallagent`
-- artifactId：`mallagent`（单 Maven 模块）
+- 迁移前 artifactId：`mallagent`（单 Maven 模块）；迁移后根工程为聚合父 POM，业务模块坐标以 `target-architecture.md` 为准
 - 基础包名：`com.mallagent`
 - 启动类：`com.mallagent.MallAgentApplication`
 
@@ -179,12 +212,16 @@ com.mallagent.<module>
 ## 6. 安全规范
 
 - 无状态 JWT：Access Token 短有效期，Refresh Token 较长有效期；登出使用 Redis 黑名单。
+- 微服务认证优先使用 RS256 非对称签名：私钥只由 `mall-user` 持有，Gateway 使用公钥校验；不得把私钥下发到业务服务。
+- Token 携带 `roles/perms` 与 `token_version`；Redis 保存用户当前权限版本。角色、权限、账号状态、密码变更时必须使旧 Token 失效，并明确数据库与 Redis 更新的一致性、补偿和缓存失效策略。
+- Gateway 负责签名、有效期、签发者、受众和 `token_version` 校验；清理客户端伪造的 `X-User-*`、`X-Permissions` 等内部头；禁止仅凭外部传入的 UserId 或内部头信任身份。
+- 业务服务保留资源归属校验和必要的 `@PreAuthorize` 业务权限校验；内部服务调用必须带独立内部令牌和明确的服务身份。
+- Redis/认证基础设施不可用时，受保护请求默认拒绝（fail closed），不得无条件放行。
 - 密码使用 BCrypt，禁止明文、可逆加密或自研哈希。
 - RBAC 模型：用户 → 角色 → 权限；权限码格式 `module:resource:action`，例如 `product:spu:create`。
-- 接口权限使用 `@PreAuthorize("hasAuthority('...')")` 或等价配置；URL 白名单保持最小。
-- JWT 密钥、数据库密码、MQ 密码等通过环境变量注入，禁止提交到仓库；仓库只提供 `.env.example` 占位。
+- JWT 密钥、数据库密码、MQ 密码、内部令牌等通过环境变量/Secret 注入，禁止提交到仓库；仓库只提供 `.env.example` 占位。
 - 日志禁止输出 token、密码、完整手机号、完整地址、支付凭据。
-- CORS 为未来 Vue 前端预留，但只允许明确配置的来源，禁止 `*` 与 credentials 同时使用。
+- CORS 只允许明确配置的来源，禁止 `*` 与 credentials 同时使用。
 - 所有 SQL 通过 MyBatis-Plus 参数绑定，禁止拼接用户输入。
 
 ## 7. 事务、幂等、并发控制原则
@@ -195,9 +232,10 @@ com.mallagent.<module>
 
 - `@Transactional` 只加在 public 的 service 方法上，`rollbackFor = Exception.class`。
 - 事务尽量短；事务内禁止调用 HTTP、发送 MQ、上传文件、执行长耗时计算。
-- 同一数据库内的多表写操作使用本地事务；禁止引入分布式事务框架。
-- 需要发消息的场景，在事务提交后发送（`TransactionSynchronization` 或本地消息表），不能在事务内直接发。
-- 跨模块业务由发起方 service 编排；Controller 不承担事务。
+- 服务内的多表写操作使用本地事务；服务之间禁止依赖共享本地事务，使用 Saga/TCC + 幂等 + 补偿 + 对账；不引入 XA/Seata。
+- 需要发消息的场景使用事务性 Outbox：业务表与 `outbox_event` 在同一本地事务写入，独立发布器异步发送；不能在事务内直接发 MQ。
+- 跨服务业务由 Saga 协调方编排；Controller 不承担事务。
+- 状态推进必须使用条件更新（`WHERE 旧状态`）或版本号，禁止直接覆盖状态；乱序消息必须按状态机规则丢弃/补偿，不能回退已完成的合法状态。
 
 ### 幂等
 
@@ -261,6 +299,7 @@ com.mallagent.<module>
 - 库存、优惠券、下单、支付回调、退款必须提供并发或重复请求测试。
 - 每个 bug 修复必须补充回归测试。
 - 阶段完成前必须执行相关测试，并在汇报中给出真实命令和结果；禁止编造测试通过。
+- **禁止为了测试通过而删除测试、跳过测试或弱化业务断言**。微服务拆分后，原“同一本地事务”断言应改为“最终一致 + 业务不变量 + 补偿”断言，并保留原测试的业务覆盖意图。
 - 测试数据相互隔离，不依赖执行顺序；集成测试统一使用 Docker Compose 提供的 MySQL、Redis、RabbitMQ，测试库与开发库隔离，不引入 Testcontainers（如后续 CI 需要再确认）。
 - 不以单一覆盖率数字作为验收标准，但核心业务分支必须有测试。
 
@@ -271,7 +310,7 @@ com.mallagent.<module>
 - 不擅自修改技术栈，不擅自新增中间件或依赖。
 - 不提前实现后续阶段模块，不写“以后可能用到”的代码。
 - 每阶段完成后执行相关测试，报告实际结果，然后停止等待确认。
-- 不自动执行 `git commit`、`git push`；是否提交由技术负责人决定。
+- 不自动执行 `git commit`、`git push`；是否提交由技术负责人决定。阶段基线、迁移分支和经技术负责人明确授权的提交除外。
 - 设计或行为变更必须同步更新 `docs/`；计划调整先更新 `docs/development-plan.md`。
 - 不覆盖、不删除用户已有文件和未提交改动。
 
@@ -292,6 +331,20 @@ com.mallagent.<module>
 文档尚未建立的阶段：结构类文档（`architecture.md`、`database.md`、`api-design.md`、`test-plan.md`）在阶段 3 开始前一次性补齐存量；交付类文档（`deployment.md`、`operations.md`、`retrospective.md`）在阶段 11 产出。
 
 ## 12. 当前阶段
+
+### 12.0 微服务迁移阶段（2026-11-18 起）
+
+- 当前状态：**Phase 0（迁移前基线建立与依赖版本验证）已完成 2026-11-18**；Phase 1（多模块化，仍单 JAR）待技术负责人确认后开始。Phase 0 未拆分或重写业务代码。
+- 最终服务划分、JWT 方案、数据库方案、一致性方案和迁移节奏见：
+  - `docs/microservices/architecture-decisions.md`
+  - `docs/microservices/migration-progress.md`
+  - `docs/microservices/migration-plan.md`
+  - `docs/microservices/target-architecture.md`
+- Phase 0 验收通过后，才能进入 Phase 1（多模块化，仍单 JAR）；每个阶段验收后停止并等待技术负责人确认。
+- 迁移期间，本文件第 3.2 节的“迁移前单模块结构”仅作为历史基线；实际工程结构以 `target-architecture.md` 为准。
+- 迁移期间不增加优惠券、秒杀、Elasticsearch、AI Agent 等新业务功能。
+
+### 12.1 单体阶段历史
 
 阶段 0（工程基座）、阶段 1（用户、RBAC、JWT、收货地址）、阶段 2（商品）、阶段 3（购物车）、阶段 4（库存）已通过验收（阶段 4 于 2026-11-02 通过技术验收）。阶段 2 复核发现的 `product` 根权限、SKU 规格完整性、逻辑删除循环问题已修复（V8/V9 + 上架校验）。
 
@@ -315,7 +368,7 @@ Vue 3 前端 MVP 已实现于 `frontend/`：Vue Router 管理路由与登录守�
 
 优惠券、真实物流轨迹、部分退款/换货、点赞/评论等后续互动尚未开始，下一阶段优先级待技术负责人确认。不提前实现未确认的模块。验收记录与技术债见 `docs/development-plan.md` 第 10 节。
 
-### 12.1 MVP 范围
+### 12.2 MVP 范围
 
 - MVP 为阶段 0–9：基座、用户/RBAC、商品、购物车、库存、优惠券、订单、支付、物流、售后，构成“浏览 → 加购 → 下单 → 支付 → 发货 → 收货 → 退款”的完整闭环。
 - 阶段 10（点赞、收藏、评论）为 MVP 后增量，MVP 期间不得创建其表、接口或权限码。
@@ -334,5 +387,8 @@ Vue 3 前端 MVP 已实现于 `frontend/`：Vue Router 管理路由与登录守�
 - [ ] 错误码、日志、权限、幂等、事务符合本规范
 - [ ] 未提前实现后续阶段功能
 - [ ] `docs/` 已按第 11.1 节文档门禁更新
+- [ ] 微服务阶段已更新 `docs/microservices/migration-progress.md`
+- [ ] 公开 API 兼容性、服务边界、数据库账号隔离检查通过
+- [ ] 本阶段回滚步骤已文档化并至少演练一次
 - [ ] 已向技术负责人如实汇报结果，并等待确认
-- [ ] 未自动提交 Git
+- [ ] 未自动提交 Git（阶段基线/明确授权提交除外）

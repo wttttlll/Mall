@@ -46,6 +46,31 @@
 
 ---
 
+### 2.1 Saga/TCC 使用边界
+
+不是所有链路都套 Saga/TCC。只有**跨服务写操作且需要补偿**的链路才使用：
+
+| 链路 | 是否需要 Saga/TCC | 机制 | 说明 |
+| --- | --- | --- | --- |
+| 下单锁库存 | 是 | TCC 的 Try（库存 lock） | 订单本地事务 + 远程库存预留 |
+| 取消/超时释放 | 是（轻量） | 条件更新 + 幂等 release | 失败重试/对账 |
+| 支付扣库存 | 是 | 编排 Saga | beginPay → deduct → payment → markPaid |
+| 售后完成 | 是 | 编排 Saga | COMPLETING → refund → restore → COMPLETED |
+| 购物车增删改查 | 否 | trade 本地事务 | 不跨服务写 |
+| 收藏/评价 | 否 | 只读 Feign + 本地事务 | 无跨服务写 |
+| 商品/库存管理端写 | 否 | 单服务本地事务 | 只读 Feign 补展示 |
+| 商品上下架通知 | 否 | Outbox + MQ | 异步，不影响主流程 |
+| 缓存失效 | 否 | 本地提交后删除 | 不跨服务 |
+
+**规则**：
+
+- 读操作直接 Feign，不要为了“统一”套 Saga。
+- 单服务本地多表写继续用 `@Transactional`。
+- 跨服务写必须有幂等键、状态机、补偿、对账。
+- TCC 只用于库存预留；订单/支付/售后使用编排 Saga，不引入 Seata TCC。
+
+---
+
 ## 3. 订单创建 Saga
 
 ### 3.1 为什么选 TCC 而不是“先建订单再锁库存”
@@ -269,6 +294,16 @@ sequenceDiagram
   - `FAILED`/不存在 → 调用 `failPay` 回 `NONE`，订单可被超时任务取消。
 - 这避免了“支付中”订单永久卡住。
 
+### 5.6 迟到支付
+
+未来接入真实支付渠道后，可能出现“订单已取消/超时，但支付渠道成功”：
+
+1. **不得**把订单从 `CANCELLED` 改回 `PAID`。
+2. 支付服务记录成功支付 + 创建 `payment_refund`，原因标记 `LATE_PAYMENT`，金额等于支付金额。
+3. 订单保持 `CANCELLED`，库存保持已释放；退款完成后通知用户。
+4. 若退款失败，进入 `LATE_PAYMENT_REFUND_PENDING` 对账队列，告警并重试；不得重新占用库存或恢复订单。
+5. 该规则同时适用于“取消与支付并发但支付渠道先成功、系统后收到回调”的场景。
+
 ---
 
 ## 6. 售后完成 Saga
@@ -427,9 +462,16 @@ sequenceDiagram
 ```
 
 - 业务变更与事件写入同一本地事务，保证“业务成功则事件一定可发布”。
-- 发布器独立线程/任务轮询 `status='NEW'`，发送 RabbitMQ；成功后 `status='SENT'`。
-- 发送失败：`retry_count++`、`next_retry_at` 指数退避；超过上限 `FAILED` + 告警。
-- 消费端 `event_id` 去重；手动 ACK；失败重试/DLQ。
+- 发布器独立线程/任务用 `SELECT ... FOR UPDATE SKIP LOCKED` 批量取 `status='NEW'`（MySQL 8），发送 RabbitMQ。
+- **生产者确认**：开启 `publisher-confirm-type=correlated`；收到 ACK 才置 `SENT`；NACK/超时视为失败。
+- **路由失败**：开启 `publisher-returns` + `mandatory=true`；不可路由消息进入失败处理（`FAILED`/告警），不能静默丢弃。
+- **重复投递**：允许至少一次；消费端以 `event_id` 去重，重复消息直接 ACK。
+- **退避重试**：`retry_count++`、`next_retry_at` 指数退避（1s/5s/30s/2m/10m）；超过 10 次 `FAILED` + 告警。
+- **死信**：队列配置 DLX `mallagent.{service}.dlx` 与 DLQ；消费重试超限进入 DLQ，人工/工具处理。
+- **消费幂等**：`consumed_event(event_id, consumer)` 唯一；与业务写入同一本地事务；手动 ACK；失败 NACK/重试。
+- **乱序**：按状态机/版本号处理；旧事件不回退新状态，必要时触发对账。
+- **清理**：`SENT` 7 天删除；`FAILED` 保留 30 天；`consumed_event` 30 天；DLQ 人工确认后清理。
+- **补偿扫描**：长期 `NEW/FAILED`、DLQ 堆积、Saga 卡单、对账差异统一进入运维告警。
 
 ### 10.3 事件目录（建议）
 

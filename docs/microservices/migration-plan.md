@@ -3,6 +3,7 @@
 > 适用范围：从当前模块化单体到目标微服务的分阶段实施计划。
 > 前置文档：[`target-architecture.md`](target-architecture.md)、[`database-split-design.md`](database-split-design.md)、[`distributed-consistency-design.md`](distributed-consistency-design.md)。
 > 本文只做计划；未获技术负责人确认前不修改业务源码。
+> **Phase 0 已于 2026-11-18 完成并通过验收**，证据见 [`baseline-report.md`](baseline-report.md)、[`migration-progress.md`](migration-progress.md)。下一步从 Phase 1 开始，需技术负责人确认。
 
 ---
 
@@ -116,12 +117,14 @@ Phase 0 基线
 5. 确认 Docker 镜像可用性（Nacos 3.0.3、MySQL、Redis、RabbitMQ）；如 Docker Hub 不可达，准备镜像站/离线 tar。
 6. 输出基线报告：`docs/microservices/baseline-report.md`（或 `scripts/baseline/README.md`）。
 
-### 1.4 验证
+### 1.4 验证（2026-11-18 实测）
 
-- 基线测试结果与 README 记录一致（167/168 的差异已解释）。
-- OpenAPI 快照可解析。
-- 版本烟测四项全部通过。
-- 镜像拉取成功。
+- 后端 `mvn clean verify`：**168 个测试，0 失败、0 错误、0 跳过，BUILD SUCCESS（4:42）**；README 旧记录 167 已由实测 168 取代。
+- 前端 `npm test`：4 文件 13 测试通过；`npm run build` 成功（1.61s）。
+- 原应用启动：健康检查 database/redis/rabbitmq 均 UP；商品 60 条；注册/登录、`/users/me`、购物车正常。
+- 版本烟测：Gateway 路由、Nacos 认证/配置/注册发现、OpenFeign、LoadBalancer、Actuator、Spring Security、WebFlux/Servlet 边界全部通过。
+- Nacos 3.0.3 镜像通过 `docker.m.daocloud.io` 拉取成功。
+- 详细结果见 [`baseline-report.md`](baseline-report.md)。
 
 ### 1.5 风险
 
@@ -337,9 +340,11 @@ Phase 0 基线
 | 新增 | `mall-user` 完整工程：auth/RBAC/address/admin/config |
 | 新增 | `mall-api-user`：`UserQueryApi`、`UserAddressQueryApi` Feign + DTO |
 | 新增 | `mall-user/db/migration/V1__baseline_user.sql`、`V2__seed_roles_permissions.sql` |
-| 新增 | 用户服务内部端点 `/internal/users/**`、`/internal/auth/introspect`（可选） |
-| 修改 | `AuthService`：Token 增加 `roles`、`perms` Claims；权限变更递增 `token_version` |
-| 修改 | gateway：JWT 校验、黑名单、Header 注入、公开白名单 |
+| 新增 | 用户服务内部端点 `/internal/users/**`、`/internal/auth/version/{userId}`、`/internal/auth/introspect`（高敏感可选） |
+| 修改 | `AuthService`：RS256 签发；Token 增加 `aud`、`roles`、`perms`、`ver`；权限变更递增 `token_version` |
+| 新增 | RSA 密钥生成/轮换脚本；`JWT_PRIVATE_KEY` 只注入用户服务，`JWT_PUBLIC_KEY` 注入 Gateway |
+| 新增 | Redis 权限版本 `mallagent:auth:user:ver:{userId}` + `auth_version_sync` 重试/Outbox |
+| 修改 | gateway：RS256 验签、iss/aud/exp/type、黑名单、版本校验、Header 注入、公开白名单、fail closed |
 | 修改 | `mall-common-web`：`HeaderAuthenticationFilter` 替换 `JwtAuthenticationFilter`（业务服务） |
 | 修改 | `mall-app`：用户 Controller 下线；`UserQueryApi`/`UserAddressQueryApi` 改 Feign；认证改为信任网关 Header |
 | 修改 | gateway 路由：`/auth/**`、`/users/me/**`、`/admin/users|roles|permissions/**` → `mall-user` |
@@ -351,11 +356,13 @@ Phase 0 基线
 1. 合并权限种子到用户服务迁移；核对权限 ID/角色授权。
 2. 创建 schema、复制 7 张表；校验。
 3. 部署 `mall-user`；直连测试登录/刷新/登出/RBAC/地址。
-4. 改造 Token：登录返回 `roles/perms`；旧 Token 在切换后失效（用户重新登录）。
-5. 改造网关：JWT 校验 + Header 注入；删除客户端伪造头。
-6. 改造单体：Header 认证；Feign 适配器；移除用户 Controller。
-7. 网关切用户路由；前端登录/个人中心/地址/管理端回归。
-8. 权限变更测试：修改角色权限后旧 Token 失效，重新登录生效。
+4. 生成 RSA 密钥对；私钥只放用户服务 Secret，公钥放 Gateway；JWT Header 带 `kid`，准备双公钥轮换。
+5. 改造 Token：RS256 + `aud/roles/perms/ver`；登录/刷新写 Redis 版本；旧 HMAC Token 在维护窗口失效。
+6. 改造网关：RS256 验签 + iss/aud/exp/type + 黑名单 + Redis 版本校验；版本缓存未命中调用用户服务内省；失败关闭；删除客户端伪造头。
+7. 改造单体/业务服务：Header 认证；Feign 适配器；移除用户 Controller；服务间带内部令牌。
+8. 版本一致性：权限/角色/账号/密码变更在同一事务递增 `token_version`，提交后同步 Redis；失败写 `auth_version_sync` 重试；高敏感接口强制内省。
+9. 网关切用户路由；前端登录/个人中心/地址/管理端回归。
+10. 权限变更测试：修改角色权限后旧 Token 失效，重新登录生效；Redis 清空/宕机时受保护请求 503，不误放行。
 
 ### 5.4 验证
 
@@ -364,16 +371,20 @@ Phase 0 基线
 - 管理端用户/角色/权限页面正常。
 - 普通用户访问管理端仍 403。
 - 其他服务不直接访问 `mall_user` schema（账号验证）。
-- 旧 Token 在版本变更后失效。
+- 旧 Token 在版本变更后失效；Redis 版本清空后 Gateway 能内省恢复；Redis/用户服务不可用时受保护请求 503。
+- RS256 私钥未出现在 Gateway/业务服务配置、镜像、Nacos 明文或日志中。
+- Token Header 大小 < 4 KB（管理员全权限场景实测并记录）。
 
 ### 5.5 风险
 
 | 风险 | 缓解 |
 | --- | --- |
-| Token 体积过大 | 监控 Header 大小；权限多时考虑内省/压缩；Nginx `large_client_header_buffers` |
+| Token 体积过大 | 监控 Header 大小；超过 4 KB 改为内省/权限摘要；Nginx `large_client_header_buffers` |
 | 权限变更强制重登 | 在验收/文档中说明；前端 401 跳登录已是现有行为 |
-| 网关 Header 伪造 | 网关先删除同名头再注入；内部网络限制 |
-| Redis 黑名单故障 | 默认 fail closed；健康检查/告警 |
+| 网关 Header 伪造 | 网关先删除同名头再注入；服务要求内部令牌；内部网络限制 |
+| Redis 黑名单/版本缓存故障 | 默认 fail closed；版本缓存未命中内省；健康检查/告警 |
+| DB 版本已递增但 Redis 写失败 | `auth_version_sync` 重试/Outbox；最大陈旧窗口 10 分钟；高敏感接口强制内省 |
+| RS256 密钥轮换 | `kid` + 双公钥；旧 Token 到期后移除旧公钥 |
 | 权限种子遗漏 | 权限清单 diff + 管理端回归 |
 | 登录失败计数/刷新轮换跨服务 | Redis Key 不变；用户服务独占写入 |
 
@@ -528,9 +539,10 @@ Phase 0 基线
 | 新增 | `mall-api-payment`：`PaymentRefundApi` Feign + DTO |
 | 新增 | 支付内部端点 `/internal/payments/**`、`/internal/refunds` |
 | 新增 | `mall_payment/V1__baseline_payment.sql`、`V2__add_payment_saga_columns.sql` |
+| 新增 | 迟到支付处理：`payment_refund` 原因 `LATE_PAYMENT` + 对账任务；订单保持 `CANCELLED` |
 | 修改 | 网关路由：`/payments/**` → `mall-payment` |
 | 修改 | 售后切换到 `mall-api-payment` 适配器 |
-| 修改 | 测试：payment/refund 迁移 |
+| 修改 | 测试：payment/refund 迁移；迟到支付/取消竞态测试 |
 
 ### 8.3 步骤
 
@@ -545,6 +557,7 @@ Phase 0 基线
 - 支付成功/重复支付/已取消不能支付/过期支付。
 - 退款成功/重复退款/金额校验/一个订单一条退款。
 - 支付与取消并发只有一个成功。
+- 迟到支付：订单已取消时支付成功，订单保持 `CANCELLED`，自动创建 `LATE_PAYMENT` 退款，不恢复订单/库存。
 - 售后完成能拿到退款结果。
 
 ### 8.5 风险
@@ -554,6 +567,7 @@ Phase 0 基线
 | `payment_order.status` 扩展破坏旧数据 | 迁移兼容；历史 `SUCCESS` 保持 |
 | `paid_at NOT NULL` 与 `PENDING` 冲突 | 新增 `succeeded_at` 或改为可空；迁移脚本评审 |
 | 支付/订单状态不一致 | 对账任务；`pay_state` 条件更新 |
+| 迟到支付恢复已取消订单 | 禁止覆盖状态；创建 `LATE_PAYMENT` 退款；对账跟踪 |
 | 退款与售后状态不一致 | 售后 `COMPLETING` + 退款幂等 |
 
 ### 8.6 回滚
@@ -670,8 +684,8 @@ Phase 0 基线
 | --- | --- |
 | 删除 | `mall-app`、旧 `com.mallagent.module.*`（确认无引用） |
 | 修改 | 根 pom 移除 `mall-app` |
-| 新增 | Outbox 基础设施 + 至少一个事件（`order.paid`） |
-| 新增 | 对账任务（订单/支付/售后/库存） |
+| 新增 | Outbox 基础设施 + 至少一个事件（`order.paid`）；publisher confirm、mandatory return、DLX/DLQ、退避重试、清理任务 |
+| 新增 | 对账任务（订单/支付/售后/库存/Outbox/DLQ） |
 | 修改 | K8s：每服务 Deployment/Service/NetworkPolicy/PDB |
 | 修改 | Compose：完整服务编排、profiles、健康检查 |
 | 修改 | 文档：架构/数据库/API/部署/运维 |
@@ -682,7 +696,7 @@ Phase 0 基线
 1. 确认所有公开路径已由微服务承接；单体无流量。
 2. 删除单体代码与依赖；清理旧配置/脚本。
 3. 旧库置只读；保留备份。
-4. 完成 Outbox/MQ 示例与消费幂等测试。
+4. 完成 Outbox/MQ 示例：生产者确认、路由失败、重复投递、消费幂等、退避重试、DLQ、清理任务。
 5. 对账任务全量运行；修复历史悬挂。
 6. 全量 E2E、并发、故障注入、性能基线。
 7. 更新文档与验收清单。
@@ -692,6 +706,7 @@ Phase 0 基线
 - 所有服务可独立启动/停止；网关了全部路由。
 - 全量测试通过；E2E 通过。
 - 对账无不变量违反。
+- Outbox：无长期 `NEW/FAILED` 堆积；DLQ 为空或有处理记录；重复消息只消费一次。
 - 单体不再运行；旧库只读。
 - K8s/Compose 一键部署成功。
 

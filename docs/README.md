@@ -43,7 +43,7 @@
 
 ## 3. 微服务改造文档
 
-> 状态：设计阶段（2026-11-18），尚未开始实施。以下文档只做分析与方案，不改变当前单体代码。
+> 状态：Phase 0（基线、版本烟测、文档）已于 2026-11-18 完成；Phase 1 待技术负责人确认后开始。当前仍为单体代码，未拆分业务。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -54,6 +54,9 @@
 | [`microservices/distributed-consistency-design.md`](microservices/distributed-consistency-design.md) | 下单/支付/取消/售后 Saga/TCC、幂等、Outbox、对账 |
 | [`microservices/migration-plan.md`](microservices/migration-plan.md) | Phase 0–10 分阶段迁移、文件范围、验证、风险与回滚 |
 | [`microservices/acceptance-checklist.md`](microservices/acceptance-checklist.md) | 全局门禁、每阶段验收命令与通过标准、最终签字 |
+| [`microservices/architecture-decisions.md`](microservices/architecture-decisions.md) | 已确认的 ADR：服务划分、RS256/权限版本、数据库、一致性、版本矩阵 |
+| [`microservices/baseline-report.md`](microservices/baseline-report.md) | Phase 0 真实环境、测试、运行与依赖烟测结果 |
+| [`microservices/migration-progress.md`](microservices/migration-progress.md) | Phase 0–10 状态、验收证据、提交与遗留问题 |
 
 ## 4. 每阶段文档门禁
 

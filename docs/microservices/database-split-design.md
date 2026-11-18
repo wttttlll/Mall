@@ -451,7 +451,34 @@ CREATE TABLE consumed_event
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 ```
 
-### 7.6 对账任务表（可选）
+### 7.6 认证版本同步表（可选，`mall_user`）
+
+用于 DB `token_version` 已递增但 Redis 写失败时的重试。也可以复用 `outbox_event`（事件 `auth.version.changed`），二选一。
+
+```sql
+CREATE TABLE auth_version_sync
+(
+    user_id        BIGINT      NOT NULL,
+    target_version INT         NOT NULL,
+    status         VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/SYNCED/FAILED',
+    retry_count    INT         NOT NULL DEFAULT 0,
+    next_retry_at  DATETIME(3) NULL,
+    last_error     VARCHAR(512) NULL,
+    created_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at     DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
+```
+
+规则：
+
+- DB `sys_user.token_version` 是权威；Redis `mallagent:auth:user:ver:{userId}` 是缓存。
+- 版本递增与 `auth_version_sync` 记录在同一本地事务。
+- 同步任务写 Redis 成功后置 `SYNCED`；失败退避重试，超限 `FAILED` + 告警。
+- Gateway 缓存未命中时调用用户服务内省，避免 Redis 丢数据导致误放行。
+- 高敏感接口可强制内省，不接受缓存陈旧。
+
+### 7.7 对账任务表（可选）
 
 ```sql
 CREATE TABLE reconcile_task

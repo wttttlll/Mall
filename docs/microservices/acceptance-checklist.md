@@ -80,13 +80,15 @@ cd frontend && npm test && npm run build
 curl -s http://localhost:8080/v3/api-docs > scripts/baseline/openapi-before.json
 ```
 
-### 1.3 通过标准
+### 1.3 通过标准（2026-11-18 实测）
 
-- [ ] 测试结果与 README/CLAUDE 记录一致；如不一致，已解释并更新文档。
-- [ ] OpenAPI 快照可被 JSON 解析器读取。
-- [ ] 版本烟测四项通过：注册、配置拉取、Feign、Gateway 路由。
-- [ ] Nacos 3.0.3 镜像可获取并启动。
-- [ ] Docker Compose 全部 healthy。
+- [x] 后端 `mvn clean verify`：168/168，0 失败/错误/跳过，BUILD SUCCESS（4:42）；README 旧记录 167 已由实测 168 取代。
+- [x] 前端 `npm test`：4 文件 13 测试通过；`npm run build` 成功（1.61s）。
+- [x] 原应用启动：健康检查 database/redis/rabbitmq 均 UP；商品 60 条；注册/登录、`/users/me`、购物车正常。
+- [x] 版本烟测：Nacos 认证/配置/注册发现、Gateway 路由、OpenFeign、LoadBalancer、Actuator、Spring Security、WebFlux/Servlet 边界全部通过。
+- [x] Nacos 3.0.3 镜像通过 `docker.m.daocloud.io` 拉取并启动。
+- [x] Docker Compose MySQL/Redis/RabbitMQ healthy。
+- [x] 证据见 `baseline-report.md` 与 `scripts/baseline/`（日志不提交）。
 
 ### 1.4 风险/回滚
 
@@ -224,16 +226,20 @@ curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:8080/api/v1/a
 
 ### 5.2 安全
 
-- [ ] 网关校验 JWT 签名/过期/类型/黑名单。
-- [ ] 网关删除客户端伪造的 `X-User-Id`/`X-Permissions`。
+- [ ] JWT 使用 RS256；私钥只在 `mall-user`，Gateway 只有公钥；Header 带 `kid`，双公钥轮换可用。
+- [ ] Gateway 校验签名、`iss`、`aud`、`exp`、`type`、黑名单、`token_version`。
+- [ ] Redis 权限版本 `mallagent:auth:user:ver:{userId}` 生效；缓存未命中调用用户服务内省；Redis/用户服务不可用时受保护请求 503。
+- [ ] 权限/角色/账号/密码变更递增 `token_version`；DB 提交后 Redis 同步失败进入重试；最大陈旧窗口已记录。
+- [ ] 网关删除客户端伪造的 `X-User-Id`/`X-Permissions`/`X-Token-*`。
+- [ ] Gateway 向业务服务注入内部令牌；直连业务服务无内部令牌时被拒绝。
 - [ ] 下游服务不再查询 `sys_user/sys_role/sys_permission`。
 - [ ] `mall_user` 账号不能访问其他 schema。
-- [ ] 登出后旧 Access Token 立即失效。
-- [ ] Refresh Token 一次性消费。
+- [ ] 登出后旧 Access Token 立即失效；Refresh Token 一次性消费。
+- [ ] 管理员全权限 Token Header < 4 KB（实测记录）。
 
 ### 5.3 契约与数据
 
-- [ ] Token Claims 包含 `roles/perms`，结构文档化。
+- [ ] Token Claims 包含 `aud/roles/perms/ver`，结构文档化。
 - [ ] 7 张表复制完成；权限种子与旧库一致。
 - [ ] 权限码清单 diff 为空。
 - [ ] 用户/角色/权限页面与基线一致。
@@ -362,6 +368,7 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" \
 - [ ] 支付成功/重复支付/已取消/已过期/金额校验。
 - [ ] 退款成功/重复退款/金额不符/一个订单一条退款。
 - [ ] 支付与取消并发只有一个成功。
+- [ ] 迟到支付：订单已取消时支付成功，订单保持 `CANCELLED`，自动创建 `LATE_PAYMENT` 退款，不恢复订单/库存。
 - [ ] 售后完成能拿到退款结果。
 
 ### 8.2 契约与数据
@@ -471,6 +478,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/favorit
 - [ ] 订单/库存/支付/售后所有 Saga 状态可观测。
 - [ ] 对账任务运行，无不变量违反。
 - [ ] Outbox 无长期 `NEW/FAILED` 堆积；DLQ 为空或有处理记录。
+- [ ] 生产者确认、路由失败（mandatory return）、重复投递、消费幂等、退避重试、清理任务均有测试记录。
 - [ ] 故障注入：库存/支付/订单服务宕机后能收敛。
 - [ ] 并发支付/取消、重复下单、重复退款均正确。
 

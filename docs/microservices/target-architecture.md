@@ -343,6 +343,23 @@ com.mallagent.api.product
 
 > 路径冲突说明：`/api/v1/products/{spuId}/reviews` 同时匹配商品通配。Spring Cloud Gateway 按路由顺序匹配，必须把评价路由放在商品路由之前；阶段 0 用 `curl` 验证。
 
+Spring Cloud Gateway 4.3.0 使用新配置键（Phase 0 烟测发现旧键会给出兼容警告）：
+
+```yaml
+spring:
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: mall-product
+              uri: lb://mall-product
+              predicates:
+                - Path=/api/v1/products/**
+```
+
+> 新配置禁止使用 `spring.cloud.gateway.routes`；旧键仅作过渡兼容。
+
 ### 6.2 网关职责
 
 - **认证**：解析 `Authorization: Bearer`，校验签名、`iss`、`exp`、`type=access`、Redis 黑名单。
@@ -405,41 +422,61 @@ com.mallagent.api.product
 
 ## 7. 认证与授权设计
 
-### 7.1 Token 设计
+> 最终决策、生命周期与异常策略见 [`architecture-decisions.md`](architecture-decisions.md) ADR-002。当前单体实现仍是 HMAC + 每请求回库加载权限；Phase 4 切换为 RS256 + Redis 权限版本 + Gateway 统一校验。
 
-Access Token（30m）Claims：
+### 7.1 Token 设计（RS256）
+
+| Token | 有效期 | 存储 | 失效 |
+| --- | --- | --- | --- |
+| Access Token | 30m | 浏览器 localStorage | `jti` 黑名单、`token_version`、改密/禁用/权限变更 |
+| Refresh Token | 7d | localStorage + Redis `mallagent:auth:refresh:{jti}` | `GETDEL` 一次性消费；版本不匹配拒绝 |
+
+Access Token Claims：
 
 | Claim | 说明 |
 | --- | --- |
 | `iss` | `mallagent` |
+| `aud` | `mallagent-api` |
 | `sub` | userId |
 | `jti` | 令牌唯一 ID |
 | `username` | 用户名 |
-| `ver` | `sys_user.token_version` |
+| `ver` | 权限版本 `token_version` |
 | `type` | `access` |
 | `roles` | 角色编码数组，如 `["CUSTOMER"]` |
 | `perms` | 权限码数组，如 `["order:info:read"]` |
 | `iat` / `exp` | 签发/过期时间 |
 
-Refresh Token（7d）：同结构，`type=refresh`；Redis `mallagent:auth:refresh:{jti}` 存 userId，刷新时 `GETDEL` 一次性消费。
+- 私钥（PKCS#8）只由 `mall-user` 持有，通过 `JWT_PRIVATE_KEY` 注入；Gateway 只持有公钥 `JWT_PUBLIC_KEY`。
+- JWT Header 带 `kid`，支持双公钥滚动；私钥不进入 Nacos 明文、Git、镜像或前端。
+- 当前项目为 HMAC；Phase 4 在维护窗口切换 RS256，旧 Token 失效，用户重新登录。
 
-### 7.2 权限变更的生效策略
+### 7.2 Gateway 校验与权限版本
 
-**决策**：用户/角色/权限变更时，在用户服务本地事务内递增受影响用户的 `token_version`。
+```text
+1. 解析 Bearer，按 kid 选公钥，校验 RS256 签名
+2. 校验 iss/aud/exp/type=access
+3. 校验 jti 不在 Redis 黑名单
+4. 读取 Redis mallagent:auth:user:ver:{userId}
+   - 命中且 token.ver == 当前版本 -> 通过
+   - 未命中 -> 调用 mall-user /internal/auth/version/{userId}，回填 Redis
+   - 用户服务/Redis 不可用 -> 受保护请求 503（fail closed）
+5. 删除客户端伪造的 X-User-* / X-Permissions / X-Token-*
+6. 注入 X-User-Id / X-Username / X-Roles / X-Permissions / X-Token-Version
+7. 注入 X-Request-Id / X-Trace-Id / X-Internal-Token
+```
 
-- 现有 `JwtAuthenticationFilter` 已校验 `ver`，旧 Token 立即失效。
-- 用户需要重新登录/刷新；刷新会因版本不匹配失败，必须重新登录。
-- 这比“权限变更最多 30 分钟不生效”更安全，也比“网关每请求调用用户服务内省”更轻量。
+- Redis 版本 Key：`mallagent:auth:user:ver:{userId}`，TTL 10 分钟。
+- DB `sys_user.token_version` 是唯一权威；Redis 只是低延迟缓存。
+- 改密、禁用、角色/权限变更：用户服务本地事务内递增 `token_version`；提交后同步 Redis；失败进入重试/Outbox。最大陈旧窗口 = TTL（10 分钟）。
+- 高敏感操作（管理端写、支付、退款、售后审核）可配置强制内省，不接受缓存陈旧。
+- 登出只黑名单当前 `jti` 并删除 Refresh Token；“退出所有设备”递增 `token_version`。
+- Redis/认证基础设施不可用时，受保护请求默认拒绝；公开商品接口不依赖认证。
 
-**备选**：网关调用 `mall-user /internal/auth/introspect`，用 Caffeine/Redis 缓存 30s。适用于“权限变更必须秒级生效且不能强制重登”的场景；代价是每请求一次内省或缓存一致性复杂度。
+### 7.3 Token 大小
 
-### 7.3 登出与黑名单
-
-- 登出：用户服务把 Access Token `jti` 写入 Redis 黑名单，TTL=剩余有效期；删除 Refresh Token。网关转发 `/api/v1/auth/logout` 时保留 `Authorization`，或注入 `X-Token-Jti`/`X-Token-Exp`，供用户服务写黑名单。
-- 网关每请求检查黑名单。Redis 故障时：
-  - 认证接口返回 503（fail closed），避免黑名单失效导致已登出令牌继续可用；
-  - 或配置开关 `mallagent.security.blacklist-fail-open=false`（默认 false）。
-- 黑名单 Key 仍为 `mallagent:auth:blacklist:{jti}`，与现有实现兼容。
+- 超级管理员约 56 个权限码，JWT 约 2 KB；Nginx `large_client_header_buffers 4 8k` 可承受。
+- 监控 Header 大小；超过 4 KB 时改为只放 `roles` + 权限摘要，或 Gateway 内省获取完整权限。
+- 不允许把完整地址、手机号、支付凭据放进 Token。
 
 ### 7.4 权限码
 
@@ -448,13 +485,14 @@ Refresh Token（7d）：同结构，`type=refresh`；Redis `mallagent:auth:refre
 - 权限目录统一由用户服务迁移维护；其他服务不在启动时写权限表。
 - 前端 `/users/me` 返回的权限码结构不变。
 
-### 7.5 内部 API 安全
+### 7.5 服务间身份与内部 API
 
-- `/internal/**` 仅集群内可达；Compose 不映射业务服务端口；K8s 用 NetworkPolicy 限制。
-- 每个内部请求带 `X-Internal-Token`（`MALL_INTERNAL_TOKEN` 环境变量，至少 32 字节），服务端常量时间比较。
-- 网关显式拒绝 `/internal/**`，防止外部穿透。
-- 内部接口不返回敏感字段（密码、完整手机号、完整地址按需脱敏）。
-- 内部接口的审计字段 `created_by/updated_by` 从 `X-User-Id` 获取；系统任务为 null 或固定系统账号。
+- `/internal/**` 仅集群内可达；Compose 不映射业务服务端口；K8s 用 NetworkPolicy 限制；Gateway 显式拒绝 `/internal/**`。
+- Gateway 向所有转发请求注入 `X-Internal-Token`；业务服务要求 `/api/v1/**` 也带有效内部令牌，防止绕过 Gateway 直连伪造身份。
+- 内部 Feign 使用 HMAC-SHA256(secret, callerService + timestamp + nonce) 或共享随机 Secret + 常量时间比较；5 分钟时间窗防重放；`X-Caller-Service` 用于审计。
+- 透传 `X-Trace-Id`、`X-Request-Id`、`X-User-Id`、`X-Roles`、`X-Permissions`；系统任务用 `X-System-Call: true`，不伪造用户。
+- 资源归属校验仍由业务服务执行（订单属于当前 userId、地址属于当前用户等）。
+- 内部接口不返回敏感字段；`created_by/updated_by` 从 `X-User-Id` 获取，系统任务为 null 或固定系统账号。
 
 ---
 

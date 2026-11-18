@@ -19,7 +19,7 @@
 4. **RabbitMQ 目前没有实际消息生产/消费**：只有 `RabbitMQConfig` 的 JSON 转换器和 `spring-boot-starter-amqp` 依赖；`grep` 未发现 `RabbitTemplate`、`@RabbitListener` 或 `convertAndSend`。readiness 也明确不依赖 RabbitMQ。微服务阶段不能把“已有 MQ”当成既成事实。
 5. **Redis 目前只承担四类职责**：JWT 黑名单、Refresh Token 轮换、登录失败计数、商品缓存。没有分布式锁，没有购物车缓存，没有库存缓存。
 6. **认证是“每请求回库加载权限”**：`JwtAuthenticationFilter` 只解析 JWT，随后 `UserDetailsServiceImpl` 从 `sys_user/sys_role/sys_permission` 加载角色权限。拆分后如果每个服务都这么做，会直接跨库读取用户数据；必须先改认证模型。
-7. **测试是迁移的最大隐性成本**：168 个 `@Test` 注解（README/CLAUDE 记录为 167，阶段 0 需以 `mvn clean verify` 实测为准），测试基类大量直接注入 `SysUserMapper`、`OrderInfoMapper`、`InventoryService` 等跨模块对象。拆分后这些测试不能原样保留，但也不能删除或降低断言。
+7. **测试是迁移的最大隐性成本**：168 个 `@Test` 注解，Phase 0 实测 `mvn clean verify` 为 **168 个测试全部通过**（README/CLAUDE 旧记录 167 已过时）；测试基类大量直接注入 `SysUserMapper`、`OrderInfoMapper`、`InventoryService` 等跨模块对象。拆分后这些测试不能原样保留，但也不能删除或降低断言。
 8. **建议不要按原提案 1:1 拆分**：`mall-cart` 与 `mall-order` 应合并为 `mall-trade`；`favorite`/`review` 建议独立为 `mall-content`。理由见 `module-dependency-analysis.md` 与 `target-architecture.md`。
 
 ---
@@ -65,7 +65,7 @@ flowchart LR
 | 前端页面 | 16 个用户端 + 10 个管理端 | `frontend/src/views` |
 | 前端 API 模块 | 14 个 | `frontend/src/api` |
 
-> 测试数量差异说明：README/CLAUDE 与 `development-plan.md` 记录“167 个测试”，当前源码可见 168 个 `@Test`。可能是最近新增用例后文档未同步，阶段 0 必须以真实 `mvn clean verify` 输出为准，并在基线报告中记录准确数字。
+> 测试数量差异说明：README/CLAUDE 与 `development-plan.md` 旧记录“167 个测试”；Phase 0 实测 `mvn clean verify` 为 **168 个测试，0 失败、0 错误、0 跳过**，以 168 为准。证据见 [`baseline-report.md`](baseline-report.md)。
 
 ---
 
