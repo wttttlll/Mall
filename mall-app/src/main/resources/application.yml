@@ -4,10 +4,40 @@ server:
 
 spring:
   application:
-    name: mallagent
+    name: mall-app
 
   lifecycle:
     timeout-per-shutdown-phase: 30s
+
+  config:
+    # Phase 2：只迁移少量非敏感公共配置；本地 application.yml 保留启动所需最小配置。
+    # optional: Nacos 不可用时仍可启动；是否注册/加载远程配置由下面的 enabled 开关控制。
+    import: optional:nacos:mallagent-common.yaml?group=${NACOS_GROUP:MALLAGENT}&refreshEnabled=true
+
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:localhost:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:MALLAGENT}
+        register-enabled: ${NACOS_REGISTER_ENABLED:true}
+        # Nacos 不可用时允许应用继续启动，由注册客户端重试
+        fail-fast: false
+      config:
+        enabled: ${NACOS_CONFIG_ENABLED:true}
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:MALLAGENT}
+        file-extension: yaml
+        refresh-enabled: true
 
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:mallagent}?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai

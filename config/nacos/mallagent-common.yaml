@@ -1,0 +1,11 @@
+# Phase 2 Nacos 公共配置模板（非敏感）。
+# Data ID: mallagent-common.yaml
+# Group: MALLAGENT
+# Namespace: 由 NACOS_NAMESPACE 指定，默认 public。
+#
+# 只放无业务副作用、可远程管理的少量配置；数据库密码、JWT 密钥、Nacos 密码
+# 继续通过环境变量/Secret 注入，禁止写入本文件或 Git。
+
+mallagent:
+  config:
+    demo: from-nacos

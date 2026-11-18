@@ -15,6 +15,7 @@ COPY mall-trade ./mall-trade
 COPY mall-payment ./mall-payment
 COPY mall-aftersale ./mall-aftersale
 COPY mall-content ./mall-content
+COPY mall-gateway ./mall-gateway
 COPY mall-app ./mall-app
 
 RUN mvn -B -DskipTests -pl mall-app -am package

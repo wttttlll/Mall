@@ -15,6 +15,7 @@ const modules = [
   { artifact: 'mall-payment', pom: 'mall-payment/pom.xml', type: 'business' },
   { artifact: 'mall-aftersale', pom: 'mall-aftersale/pom.xml', type: 'business' },
   { artifact: 'mall-content', pom: 'mall-content/pom.xml', type: 'business' },
+  { artifact: 'mall-gateway', pom: 'mall-gateway/pom.xml', type: 'gateway' },
   { artifact: 'mall-app', pom: 'mall-app/pom.xml', type: 'app' }
 ]
 
@@ -57,10 +58,17 @@ for (const module of modules) {
     const invalid = deps.filter((dep) => !allowedBusinessDeps.has(dep))
     if (invalid.length > 0) errors.push(`${module.artifact} has invalid dependencies: ${invalid.join(', ')}`)
   }
+  if (module.type === 'gateway') {
+    const invalid = deps.filter((dep) => dep !== 'mall-common-core')
+    if (invalid.length > 0) {
+      errors.push(`mall-gateway may only depend on mall-common-core internally, found: ${invalid.join(', ')}`)
+    }
+  }
   if (module.type === 'app') {
     const businessModules = modules.filter((m) => m.type === 'business').map((m) => m.artifact)
     const missing = businessModules.filter((m) => !deps.includes(m))
     if (missing.length > 0) errors.push(`mall-app is missing business modules: ${missing.join(', ')}`)
+    if (deps.includes('mall-gateway')) errors.push('mall-app must not depend on mall-gateway')
   }
 }
 

@@ -63,6 +63,54 @@ services:
       retries: 10
       start_period: 30s
 
+  nacos:
+    image: ${NACOS_IMAGE:-nacos/nacos-server:v3.0.3}
+    container_name: mallagent-nacos
+    restart: unless-stopped
+    environment:
+      MODE: standalone
+      NACOS_AUTH_ENABLE: "true"
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:?请在 .env 中设置 NACOS_AUTH_TOKEN}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:-serverIdentity}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:-security}
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${NACOS_PORT:-8848}:8848"
+      - "127.0.0.1:${NACOS_GRPC_PORT:-9848}:9848"
+      # Nacos 3 console 默认 8080，避免与 gateway 冲突，映射到 8849
+      - "127.0.0.1:${NACOS_CONSOLE_PORT:-8849}:8080"
+    volumes:
+      - mallagent-nacos-data:/home/nacos/data
+      - mallagent-nacos-logs:/home/nacos/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v3/admin/core/state || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  nacos-init:
+    image: ${NACOS_IMAGE:-nacos/nacos-server:v3.0.3}
+    container_name: mallagent-nacos-init
+    restart: "no"
+    depends_on:
+      nacos:
+        condition: service_healthy
+    environment:
+      NACOS_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
+      NACOS_ADMIN_PASSWORD: ${NACOS_ADMIN_PASSWORD:?请在 .env 中设置 NACOS_ADMIN_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-public}
+      NACOS_GROUP: ${NACOS_GROUP:-MALLAGENT}
+      NACOS_CONFIG_DATA_ID: ${NACOS_CONFIG_DATA_ID:-mallagent-common.yaml}
+      NACOS_CONFIG_FILE: /config/mallagent-common.yaml
+      NACOS_FORCE_CONFIG_PUBLISH: ${NACOS_FORCE_CONFIG_PUBLISH:-false}
+    volumes:
+      - ./config/nacos:/config:ro
+    entrypoint: ["sh", "/config/init-nacos.sh"]
+
   backend:
     build:
       context: .
@@ -94,12 +142,13 @@ services:
       SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
       SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
       MANAGEMENT_PORT: 8081
+      NACOS_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
+      NACOS_PASSWORD: ${NACOS_ADMIN_PASSWORD:?请在 .env 中设置 NACOS_ADMIN_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-public}
+      NACOS_GROUP: ${NACOS_GROUP:-MALLAGENT}
       TZ: Asia/Shanghai
-    ports:
-      # Docker 模式下默认使用 8081，避免与 Windows 本地 8080 后端冲突
-      - "127.0.0.1:${DOCKER_BACKEND_PORT:-8081}:8080"
-      # 管理端口只绑定本机，供探针/指标测试，不进入前端反向代理
-      - "127.0.0.1:${DOCKER_MANAGEMENT_PORT:-8082}:8081"
+    # 业务服务只在 Compose 内部网络访问，不映射宿主机端口
     depends_on:
       mysql:
         condition: service_healthy
@@ -107,6 +156,10 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      nacos:
+        condition: service_healthy
+      nacos-init:
+        condition: service_completed_successfully
     healthcheck:
       # 与 Kubernetes readiness 保持一致；RabbitMQ 不作为就绪必需依赖
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health/readiness"]
@@ -114,6 +167,44 @@ services:
       timeout: 5s
       retries: 20
       start_period: 45s
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+      args:
+        MAVEN_IMAGE: ${MAVEN_IMAGE:-maven:3.9-eclipse-temurin-21}
+        JRE_IMAGE: ${JRE_IMAGE:-eclipse-temurin:21-jre-jammy}
+    container_name: mallagent-gateway
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      GATEWAY_PORT: 8080
+      GATEWAY_MANAGEMENT_PORT: 8081
+      NACOS_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
+      NACOS_PASSWORD: ${NACOS_ADMIN_PASSWORD:?请在 .env 中设置 NACOS_ADMIN_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-public}
+      NACOS_GROUP: ${NACOS_GROUP:-MALLAGENT}
+      TZ: Asia/Shanghai
+    ports:
+      # 保留原后端对外端口 18082，但上游现在是 gateway
+      - "127.0.0.1:${DOCKER_BACKEND_PORT:-18082}:8080"
+      # 管理端口只绑定本机，供探针/指标测试
+      - "127.0.0.1:${DOCKER_MANAGEMENT_PORT:-18083}:8081"
+    depends_on:
+      nacos:
+        condition: service_healthy
+      nacos-init:
+        condition: service_completed_successfully
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
 
   frontend:
     build:
@@ -128,7 +219,7 @@ services:
       # 默认 8088，避免与本地 Vite 5173 冲突
       - "127.0.0.1:${FRONTEND_PORT:-8088}:80"
     depends_on:
-      backend:
+      gateway:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
@@ -141,3 +232,5 @@ volumes:
   mallagent-mysql-data:
   mallagent-redis-data:
   mallagent-rabbitmq-data:
+  mallagent-nacos-data:
+  mallagent-nacos-logs:

@@ -123,6 +123,9 @@ if (-not $backendOwner) {
     $env:JWT_SECRET = Get-EnvValue $envValues 'JWT_SECRET' 'mallagent-local-dev-secret-change-me-0123456789abcdef'
     $env:ADMIN_INIT_PASSWORD = Get-EnvValue $envValues 'ADMIN_INIT_PASSWORD' 'Admin@123456'
     $env:MANAGEMENT_PORT = $managementPort
+    # 本地单体兼容模式：不启动 Gateway/Nacos，后端仍在 8080 供前端与测试直接使用。
+    $env:NACOS_DISCOVERY_ENABLED = 'false'
+    $env:NACOS_CONFIG_ENABLED = 'false'
 
     Write-Host "正在构建后端..." -ForegroundColor Cyan
     Push-Location $Root
@@ -169,9 +172,10 @@ Wait-HttpOk -Url 'http://localhost:8080/api/v1/system/health' -Seconds 120 -Labe
 Wait-HttpOk -Url 'http://localhost:5173' -Seconds 60 -Label '前端'
 
 Write-Host ""
-Write-Host "MallAgent 本地开发环境已就绪" -ForegroundColor Green
+Write-Host "MallAgent 本地单体兼容模式已就绪（Gateway/Nacos 未启动）" -ForegroundColor Green
 Write-Host "前端：    http://localhost:5173"
 Write-Host "健康检查：http://localhost:8080/api/v1/system/health"
 Write-Host "Swagger： http://localhost:8080/swagger-ui.html"
 Write-Host "日志：    .run\backend.log、.run\frontend.log"
+Write-Host "Gateway 模式：powershell -ExecutionPolicy Bypass -File .\scripts\start-dev-gateway.ps1"
 Write-Host "停止：    powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1"

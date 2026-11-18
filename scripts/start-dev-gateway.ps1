@@ -1,0 +1,192 @@
+param(
+    [switch]$SkipDependencies
+)
+
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path -Parent $PSScriptRoot
+$RunDir = Join-Path $Root '.run'
+New-Item -ItemType Directory -Force -Path $RunDir | Out-Null
+
+function Get-PortOwner {
+    param([int]$Port)
+    $conn = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $conn) { return $null }
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId = $($conn.OwningProcess)" -ErrorAction SilentlyContinue
+    return [pscustomobject]@{
+        Port        = $Port
+        ProcessId   = $conn.OwningProcess
+        Name        = if ($process) { $process.Name } else { 'unknown' }
+        CommandLine = if ($process) { [string]$process.CommandLine } else { '' }
+    }
+}
+
+function Test-MallAgentOwner {
+    param($Owner)
+    if (-not $Owner) { return $false }
+    $escapedRoot = [regex]::Escape($Root)
+    return ($Owner.CommandLine -match $escapedRoot) -or
+        ($Owner.CommandLine -match 'mall-app-0\.0\.1-SNAPSHOT\.jar') -or
+        ($Owner.CommandLine -match 'mall-gateway-0\.0\.1-SNAPSHOT\.jar')
+}
+
+function Read-DotEnv {
+    param([string]$Path)
+    $values = @{}
+    foreach ($line in Get-Content -LiteralPath $Path) {
+        if ($line -match '^\s*#' -or $line -match '^\s*$') { continue }
+        if ($line -match '^\s*([^=]+)=(.*)$') {
+            $values[$matches[1].Trim()] = $matches[2].Trim().Trim('"').Trim("'")
+        }
+    }
+    return $values
+}
+
+function Get-EnvValue {
+    param($Values, [string]$Name, [string]$Default)
+    if ($Values.ContainsKey($Name) -and $Values[$Name]) { return $Values[$Name] }
+    return $Default
+}
+
+function Wait-HttpOk {
+    param([string]$Url, [int]$Seconds, [string]$Label)
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3
+            if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 500) { return }
+        } catch {
+            # still starting
+        }
+        Start-Sleep -Seconds 2
+    }
+    throw "$Label did not become ready within $Seconds seconds; see .run logs."
+}
+
+$envFile = Join-Path $Root '.env'
+if (-not (Test-Path -LiteralPath $envFile)) {
+    throw "Missing .env; copy .env.example to .env and fill Nacos/Mysql/Redis/RabbitMQ secrets."
+}
+$envValues = Read-DotEnv -Path $envFile
+
+$backendPort = [int](Get-EnvValue $envValues 'BACKEND_PORT' '18080')
+$backendManagementPort = [int](Get-EnvValue $envValues 'MANAGEMENT_PORT' '18081')
+$gatewayPort = [int](Get-EnvValue $envValues 'GATEWAY_PORT' '8080')
+$gatewayManagementPort = [int](Get-EnvValue $envValues 'GATEWAY_MANAGEMENT_PORT' '18084')
+
+$gatewayOwner = Get-PortOwner $gatewayPort
+if ($gatewayOwner -and -not (Test-MallAgentOwner $gatewayOwner)) {
+    throw "Port $gatewayPort is occupied by $($gatewayOwner.Name) (PID $($gatewayOwner.ProcessId))."
+}
+$backendOwner = Get-PortOwner $backendPort
+if ($backendOwner -and -not (Test-MallAgentOwner $backendOwner)) {
+    throw "Port $backendPort is occupied by $($backendOwner.Name) (PID $($backendOwner.ProcessId))."
+}
+if ($gatewayOwner) {
+    Write-Host "MallAgent gateway is already running on port $gatewayPort." -ForegroundColor Green
+    exit 0
+}
+
+if (-not $SkipDependencies) {
+    & docker info *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Docker Desktop is not running.' }
+    Write-Host 'Starting MySQL, Redis, RabbitMQ, Nacos ...' -ForegroundColor Cyan
+    Push-Location $Root
+    try {
+        & docker compose up -d --wait mysql redis rabbitmq nacos
+        if ($LASTEXITCODE -ne 0) { throw 'Infrastructure startup failed.' }
+        & docker compose run --rm --no-deps nacos-init
+        if ($LASTEXITCODE -ne 0) { throw 'Nacos initialization failed.' }
+    } finally {
+        Pop-Location
+    }
+}
+
+$env:MYSQL_HOST = 'localhost'
+$env:MYSQL_PORT = Get-EnvValue $envValues 'MYSQL_PORT' '3307'
+$env:MYSQL_DATABASE = Get-EnvValue $envValues 'MYSQL_DATABASE' 'mallagent'
+$env:MYSQL_USER = Get-EnvValue $envValues 'MYSQL_USER' 'mallagent'
+$env:MYSQL_PASSWORD = Get-EnvValue $envValues 'MYSQL_PASSWORD' 'mallagent'
+$env:REDIS_HOST = 'localhost'
+$env:REDIS_PORT = Get-EnvValue $envValues 'REDIS_PORT' '6379'
+$env:REDIS_DATABASE = '0'
+$env:RABBITMQ_HOST = 'localhost'
+$env:RABBITMQ_PORT = Get-EnvValue $envValues 'RABBITMQ_PORT' '5672'
+$env:RABBITMQ_USER = Get-EnvValue $envValues 'RABBITMQ_USER' 'mallagent'
+$env:RABBITMQ_PASSWORD = Get-EnvValue $envValues 'RABBITMQ_PASSWORD' 'mallagent'
+$env:JWT_SECRET = Get-EnvValue $envValues 'JWT_SECRET' 'mallagent-local-dev-secret-change-me-0123456789abcdef'
+$env:ADMIN_INIT_PASSWORD = Get-EnvValue $envValues 'ADMIN_INIT_PASSWORD' 'Admin@123456'
+$env:NACOS_ADDR = '127.0.0.1:8848'
+$env:NACOS_USERNAME = Get-EnvValue $envValues 'NACOS_USERNAME' 'nacos'
+$env:NACOS_PASSWORD = Get-EnvValue $envValues 'NACOS_ADMIN_PASSWORD' ''
+$env:NACOS_NAMESPACE = Get-EnvValue $envValues 'NACOS_NAMESPACE' 'mallagent-dev'
+$env:NACOS_GROUP = Get-EnvValue $envValues 'NACOS_GROUP' 'MALLAGENT'
+if (-not $env:NACOS_PASSWORD) { throw 'NACOS_ADMIN_PASSWORD is required in .env.' }
+
+Write-Host 'Building all Maven modules ...' -ForegroundColor Cyan
+Push-Location $Root
+try {
+    & mvn -q -DskipTests package *> (Join-Path $RunDir 'gateway-build.log')
+    if ($LASTEXITCODE -ne 0) { throw 'Maven build failed; see .run\gateway-build.log.' }
+} finally {
+    Pop-Location
+}
+
+$env:SERVER_PORT = "$backendPort"
+$env:MANAGEMENT_PORT = "$backendManagementPort"
+$backendJar = Join-Path $Root 'mall-app\target\mall-app-0.0.1-SNAPSHOT.jar'
+$backend = Start-Process -FilePath 'java' -ArgumentList @('-jar', $backendJar) `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput (Join-Path $RunDir 'backend.log') `
+    -RedirectStandardError (Join-Path $RunDir 'backend.err.log') `
+    -WindowStyle Hidden -PassThru
+Set-Content -LiteralPath (Join-Path $RunDir 'backend.pid') -Value $backend.Id
+Write-Host "mall-app started, PID $($backend.Id), port $backendPort" -ForegroundColor Green
+
+# SERVER_PORT has higher precedence than the GATEWAY_PORT placeholder in application.yml.
+$env:SERVER_PORT = "$gatewayPort"
+$env:GATEWAY_PORT = "$gatewayPort"
+$env:GATEWAY_MANAGEMENT_PORT = "$gatewayManagementPort"
+$gatewayJar = Join-Path $Root 'mall-gateway\target\mall-gateway-0.0.1-SNAPSHOT.jar'
+$gateway = Start-Process -FilePath 'java' -ArgumentList @('-jar', $gatewayJar) `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput (Join-Path $RunDir 'gateway.log') `
+    -RedirectStandardError (Join-Path $RunDir 'gateway.err.log') `
+    -WindowStyle Hidden -PassThru
+Set-Content -LiteralPath (Join-Path $RunDir 'gateway.pid') -Value $gateway.Id
+Write-Host "mall-gateway started, PID $($gateway.Id), port $gatewayPort" -ForegroundColor Green
+
+$frontendOwner = Get-PortOwner 5173
+if (-not $frontendOwner) {
+    $frontendDir = Join-Path $Root 'frontend'
+    if (-not (Test-Path -LiteralPath (Join-Path $frontendDir 'node_modules'))) {
+        Push-Location $frontendDir
+        try {
+            & npm.cmd ci
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
+        } finally {
+            Pop-Location
+        }
+    }
+    $vite = Join-Path $frontendDir 'node_modules\vite\bin\vite.js'
+    $frontend = Start-Process -FilePath 'node' -ArgumentList @($vite, '--host', '127.0.0.1', '--port', '5173') `
+        -WorkingDirectory $frontendDir `
+        -RedirectStandardOutput (Join-Path $RunDir 'frontend.log') `
+        -RedirectStandardError (Join-Path $RunDir 'frontend.err.log') `
+        -WindowStyle Hidden -PassThru
+    Set-Content -LiteralPath (Join-Path $RunDir 'frontend.pid') -Value $frontend.Id
+    Write-Host "frontend started, PID $($frontend.Id), port 5173" -ForegroundColor Green
+}
+
+Wait-HttpOk -Url "http://localhost:$gatewayPort/api/v1/system/health" -Seconds 150 -Label 'Gateway route'
+Wait-HttpOk -Url 'http://localhost:5173' -Seconds 60 -Label 'Frontend'
+
+Write-Host ''
+Write-Host 'MallAgent Phase 2 local gateway environment is ready.' -ForegroundColor Green
+Write-Host "Frontend:        http://localhost:5173"
+Write-Host "Gateway API:     http://localhost:$gatewayPort/api/v1"
+Write-Host "Gateway health:  http://localhost:$gatewayManagementPort/actuator/health"
+Write-Host "mall-app direct: http://localhost:$backendPort/api/v1/system/health"
+Write-Host "Nacos console:   http://localhost:8849"
+Write-Host 'Logs: .run\gateway.log, .run\backend.log, .run\frontend.log'
+Write-Host 'Stop: powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1'

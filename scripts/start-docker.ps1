@@ -41,6 +41,9 @@ $mysqlPort = [int](Get-EnvValue $envValues 'MYSQL_PORT' '3307')
 $redisPort = [int](Get-EnvValue $envValues 'REDIS_PORT' '6379')
 $rabbitPort = [int](Get-EnvValue $envValues 'RABBITMQ_PORT' '5672')
 $rabbitManagementPort = [int](Get-EnvValue $envValues 'RABBITMQ_MANAGEMENT_PORT' '15672')
+$nacosPort = [int](Get-EnvValue $envValues 'NACOS_PORT' '8848')
+$nacosGrpcPort = [int](Get-EnvValue $envValues 'NACOS_GRPC_PORT' '9848')
+$nacosConsolePort = [int](Get-EnvValue $envValues 'NACOS_CONSOLE_PORT' '8849')
 
 & docker info *> $null
 if ($LASTEXITCODE -ne 0) {
@@ -55,7 +58,10 @@ foreach ($item in @(
         @{ Port = $mysqlPort; Container = 'mallagent-mysql' },
         @{ Port = $redisPort; Container = 'mallagent-redis' },
         @{ Port = $rabbitPort; Container = 'mallagent-rabbitmq' },
-        @{ Port = $rabbitManagementPort; Container = 'mallagent-rabbitmq' })) {
+        @{ Port = $rabbitManagementPort; Container = 'mallagent-rabbitmq' },
+        @{ Port = $nacosPort; Container = 'mallagent-nacos' },
+        @{ Port = $nacosGrpcPort; Container = 'mallagent-nacos' },
+        @{ Port = $nacosConsolePort; Container = 'mallagent-nacos' })) {
     $owner = Get-PortOwner $item.Port
     $running = $runningNames -contains $item.Container
     if ($owner -and -not $running) {
@@ -75,10 +81,11 @@ try {
 }
 
 Write-Host ""
-Write-Host "MallAgent Docker 环境已就绪" -ForegroundColor Green
+Write-Host "MallAgent Docker 环境已就绪（Gateway + Nacos）" -ForegroundColor Green
 Write-Host "前端：      http://localhost:$frontendPort"
-Write-Host "后端健康：  http://localhost:$backendPort/api/v1/system/health"
-Write-Host "管理探针：  http://127.0.0.1:$managementPort/actuator/health/readiness"
-Write-Host "Swagger：   http://localhost:$backendPort/swagger-ui.html"
+Write-Host "Gateway API：http://localhost:$backendPort/api/v1"
+Write-Host "Gateway 健康：http://127.0.0.1:$managementPort/actuator/health/readiness"
+Write-Host "Nacos 控制台：http://localhost:$nacosConsolePort"
+Write-Host "Swagger：   不通过 Gateway 暴露；需要时直接访问容器内 mall-app"
 Write-Host "停止：      powershell -ExecutionPolicy Bypass -File .\scripts\stop-docker.ps1"
-Write-Host "日志：      docker compose logs -f backend frontend"
+Write-Host "日志：      docker compose logs -f gateway backend frontend nacos"
