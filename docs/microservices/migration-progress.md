@@ -6,6 +6,7 @@
 > Phase 0 完成 tag：`phase0-complete-2026-11-18`
 > Phase 1 完成 tag：`phase1-complete-2026-11-18`
 > Phase 2 完成 tag：`phase2-complete-2026-11-18`
+> Phase 3 完成 tag：`phase3-complete-2026-11-18`
 > 规则：每个阶段通过验收后才能进入下一阶段；测试与压测结果必须真实，禁止编造。
 
 ---
@@ -17,8 +18,8 @@
 | Phase 0 | 基线、版本烟测、文档 | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 2 节 |
 | Phase 1 | 多 Maven 模块化，仍单 JAR | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 3 节 |
 | Phase 2 | Gateway + Nacos，单体在后 | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 4 节 |
-| Phase 3 | 拆分 product | ⬜ 未开始 | - | - |
-| Phase 4 | 拆分 user/auth（RS256 + Redis 版本） | ⬜ 未开始 | - | - |
+| Phase 3 | 拆分 user/auth（RS256 + Redis 版本） | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 5 节 |
+| Phase 4 | 拆分 product | ⬜ 未开始 | - | - |
 | Phase 5 | 拆分 inventory + Saga | ⬜ 未开始 | - | - |
 | Phase 6 | 拆分 trade（cart + order） | ⬜ 未开始 | - | - |
 | Phase 7 | 拆分 payment | ⬜ 未开始 | - | - |
@@ -220,10 +221,83 @@
 
 ---
 
-## 5. 变更记录
+## 5. Phase 3 记录（2026-11-18，user/auth）
+
+### 5.1 目标与调整
+
+- 按技术负责人确认：Phase 3 拆分 user/auth，Phase 4 顺延拆 product。
+- 同时落地 RS256、Gateway/业务服务双重 JWT 校验、Redis `token_version`、Feign 服务身份。
+- 不拆 product/inventory/trade/payment/content；不引入 Saga/Outbox；不改前端 API。
+
+### 5.2 完成项
+
+| 项 | 结果 |
+| --- | --- |
+| `mall-user-service` 独立可执行 JAR | ✅ |
+| Nacos 服务名 `mall-user` / `lb://mall-user` | ✅ |
+| `mall_user` schema + 专用账号 | ✅ 7 用户表 + `auth_version_sync` |
+| 用户 API 迁移 | ✅ auth/users/address/admin user/role/permission |
+| RS256 私钥只在 user | ✅ `kid=mallagent-2026-11` |
+| Gateway RS256/iss/aud/exp/alg/type/blacklist/version | ✅ |
+| 业务服务独立校验 JWT | ✅ `mall-app`、`mall-user` |
+| 不信任 Gateway 普通身份头 | ✅ 不注入、不读取 |
+| Redis 权限版本一致性 | ✅ 先删后提交、补偿表、30s 重试、fail closed |
+| Feign UserQuery/Address/Version | ✅ HMAC 服务令牌 |
+| 内部接口不暴露 | ✅ Gateway 无 `/internal/**` 路由 |
+| Gateway 路由拆分 | ✅ user 具体路由在 app 通配之前 |
+| 测试迁移 | ✅ 12 个用户测试迁到 user-service |
+| 后端测试 | ✅ 188，0 失败/错误/跳过 |
+| 安全专项 | ✅ RS256 6 个 + 权限版本 4 个 + 真实 E2E |
+| OpenAPI | ✅ 公开 66 路径零差异 |
+| 专用库 E2E | ✅ `mallagent_phase3_e2e` / `mall_user_phase3_e2e` |
+| 超时 E2E | ✅ 订单取消、库存释放 |
+| 故障恢复 | ✅ user/Redis/Gateway/backend/Nacos |
+| Docker Compose | ✅ 8 组件 healthy，user 无宿主端口 |
+| 数据迁移/校验/回滚演练 | ✅ 隔离 schema，行数/孤儿/回滚通过 |
+| 实际开发数据切换 | ⛔ 未执行，等待技术负责人确认 |
+
+### 5.3 测试与环境
+
+- 后端：`mvn clean verify`，188 tests。
+- 服务测试分布：`mall-app` 156、`mall-user-service` 13、`mall-gateway` 9、`mall-common-security` 6、`mall-user` 4。
+- 用户测试库：`mall_user_test`；业务测试库：`mallagent_test`；E2E 专用库：`mallagent_phase3_e2e`、`mall_user_phase3_e2e`。
+- Redis 测试 DB 1；生产/开发 Redis DB 0。
+- 真实 E2E 经 Gateway 18082 完成注册/登录/地址/下单/支付/发货/收货/评价/售后/退款/取消/超时。
+
+### 5.4 证据位置
+
+| 内容 | 位置 |
+| --- | --- |
+| 全量测试日志 | `scripts/baseline/phase3-final-verify.log` |
+| 专用库 E2E | `scripts/baseline/phase3-e2e-dedicated.log` |
+| 超时 E2E | `scripts/baseline/phase3-e2e-timeout-dedicated.log` |
+| OpenAPI 导出/合并 | `scripts/baseline/openapi-*-phase3.json`、`openapi-after-phase3-public.json` |
+| 数据迁移演练 SQL | `scripts/migration/phase3/` |
+| 故障恢复输出 | `scripts/baseline/phase3-*.log`、`.run/fail-*.json` |
+| 完整报告 | `docs/microservices/phase3-report.md` |
+
+### 5.5 已知问题
+
+| 问题 | 处理 |
+| --- | --- |
+| 实际开发数据未切换 | 等待确认后执行迁移脚本 |
+| `OrderService.create` 事务内 Feign 地址查询 | Phase 5/6 拆 trade 前重构 |
+| K8s 未适配 user/RS256 | 部署阶段补齐 |
+| 旧 HMAC token 失效 | 前端重新登录；无生产数据切换前影响可控 |
+
+### 5.6 回滚
+
+- 代码：`phase2-complete-2026-11-18`。
+- 数据：旧库 `mallagent` 用户表未覆盖；必要时执行回滚脚本。
+- 部署：停止 `user`，恢复 Phase 2 路由/单体兼容模式。
+
+---
+
+## 6. 变更记录
 
 | 日期 | 阶段 | 变更 |
 | --- | --- | --- |
 | 2026-11-18 | Phase 0 | 建立迁移分支/tag；完成基线与版本烟测；更新 CLAUDE.md；新增架构决策/基线报告/进度文档 |
 | 2026-11-18 | Phase 1 | 完成 Maven 多模块化；提取 common/api/8 业务模块；168 测试、OpenAPI、E2E、Docker Compose 验收通过 |
 | 2026-11-18 | Phase 2 | 完成 Gateway + Nacos 3.0.3；177 测试、OpenAPI、经 Gateway E2E、故障恢复、Docker Compose 验收通过 |
+| 2026-11-18 | Phase 3 | 完成 user/auth 拆分、RS256、Redis 权限版本、Feign 服务身份；188 测试、66 路径 OpenAPI、专用库 E2E、故障恢复、Compose 通过；实际数据切换待确认 |

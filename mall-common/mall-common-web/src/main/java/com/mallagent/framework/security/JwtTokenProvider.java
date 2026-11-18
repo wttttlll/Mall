@@ -1,56 +1,54 @@
 package com.mallagent.framework.security;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
-import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * JWT 签发与解析。Access Token 与 Refresh Token 通过 type 声明区分。
+ * RSA JWT 签发/验签门面。签发需要私钥；只验证的服务可以只配置公钥。
  */
 @Component
 public class JwtTokenProvider {
 
-    public static final String CLAIM_USERNAME = "username";
-    public static final String CLAIM_TOKEN_VERSION = "ver";
-    public static final String CLAIM_TYPE = "type";
-    public static final String TYPE_ACCESS = "access";
-    public static final String TYPE_REFRESH = "refresh";
+    public static final String CLAIM_USERNAME = JwtSigner.CLAIM_USERNAME;
+    public static final String CLAIM_TOKEN_VERSION = JwtSigner.CLAIM_TOKEN_VERSION;
+    public static final String CLAIM_TYPE = JwtSigner.CLAIM_TYPE;
+    public static final String TYPE_ACCESS = JwtSigner.TYPE_ACCESS;
+    public static final String TYPE_REFRESH = JwtSigner.TYPE_REFRESH;
 
     private final JwtProperties properties;
-    private final SecretKey key;
+    private final JwtVerifier verifier;
+    private final JwtSigner signer;
 
     public JwtTokenProvider(JwtProperties properties) {
         this.properties = properties;
-        if (properties.getSecret() == null
-                || properties.getSecret().getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalStateException("mallagent.jwt.secret 至少需要 32 字节");
-        }
-        this.key = Keys.hmacShaKeyFor(properties.getSecret().getBytes(StandardCharsets.UTF_8));
+        this.verifier = new JwtVerifier(properties);
+        this.signer = canSign(properties) ? new JwtSigner(properties) : null;
     }
 
-    public String createAccessToken(Long userId, String username, int tokenVersion, String jti) {
-        return createToken(userId, username, tokenVersion, jti, TYPE_ACCESS, properties.getAccessTokenTtl());
+    public String createAccessToken(Long userId,
+                                    String username,
+                                    List<String> roles,
+                                    List<String> permissions,
+                                    int tokenVersion,
+                                    String jti) {
+        return requireSigner().createAccessToken(userId, username, roles, permissions, tokenVersion, jti);
     }
 
-    public String createRefreshToken(Long userId, String username, int tokenVersion, String jti) {
-        return createToken(userId, username, tokenVersion, jti, TYPE_REFRESH, properties.getRefreshTokenTtl());
+    public String createRefreshToken(Long userId,
+                                     String username,
+                                     List<String> roles,
+                                     List<String> permissions,
+                                     int tokenVersion,
+                                     String jti) {
+        return requireSigner().createRefreshToken(userId, username, roles, permissions, tokenVersion, jti);
     }
 
-    public Claims parse(String token) {
-        return Jwts.parser()
-                .verifyWith(key)
-                .requireIssuer(properties.getIssuer())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
+    public JwtClaims verify(String token) {
+        return verifier.verify(token);
     }
 
     public Duration getAccessTokenTtl() {
@@ -65,23 +63,15 @@ public class JwtTokenProvider {
         return UUID.randomUUID().toString().replace("-", "");
     }
 
-    private String createToken(Long userId,
-                               String username,
-                               int tokenVersion,
-                               String jti,
-                               String type,
-                               Duration ttl) {
-        Instant now = Instant.now();
-        return Jwts.builder()
-                .issuer(properties.getIssuer())
-                .subject(String.valueOf(userId))
-                .id(jti)
-                .claim(CLAIM_USERNAME, username)
-                .claim(CLAIM_TOKEN_VERSION, tokenVersion)
-                .claim(CLAIM_TYPE, type)
-                .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plus(ttl)))
-                .signWith(key)
-                .compact();
+    private JwtSigner requireSigner() {
+        if (signer == null) {
+            throw new IllegalStateException("当前服务未配置 JWT 私钥，不能签发 Token");
+        }
+        return signer;
+    }
+
+    private boolean canSign(JwtProperties properties) {
+        return StringUtils.hasText(properties.getPrivateKey())
+                || StringUtils.hasText(properties.getPrivateKeyPath());
     }
 }

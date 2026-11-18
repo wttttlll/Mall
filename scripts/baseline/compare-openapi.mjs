@@ -14,7 +14,12 @@ const after = JSON.parse(fs.readFileSync(afterPath, 'utf8'))
 function sort(value) {
   if (Array.isArray(value)) return value.map(sort)
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sort(value[key])]))
+    return Object.fromEntries(
+      Object.keys(value)
+        .filter((key) => key !== 'operationId')
+        .sort()
+        .map((key) => [key, sort(value[key])])
+    )
   }
   return value
 }

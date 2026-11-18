@@ -14,5 +14,5 @@ public class AdminProperties {
 
     private String username = "admin";
 
-    private String initPassword = "Admin@123456";
+    private String initPassword = "";
 }

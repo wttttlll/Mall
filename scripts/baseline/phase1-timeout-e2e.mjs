@@ -34,7 +34,11 @@ const admin = await request('POST', '/api/v1/auth/login', {
 })
 const adminToken = admin.data.accessToken
 
-const stockBefore = await request('GET', '/api/v1/admin/inventory/stocks/1', { token: adminToken })
+const productList = await request('GET', '/api/v1/products?pageNum=1&pageSize=1')
+const firstSpuId = productList.data.list[0].id
+const productDetail = await request('GET', `/api/v1/products/${firstSpuId}`)
+const skuId = productDetail.data.skus[0].id
+const stockBefore = await request('GET', `/api/v1/admin/inventory/stocks/${skuId}`, { token: adminToken })
 console.log('stock before:', stockBefore.data.availableStock, 'locked:', stockBefore.data.lockedStock)
 
 const username = `timeout_${Date.now()}`
@@ -62,7 +66,7 @@ const address = await request('POST', '/api/v1/users/me/addresses', {
 await request('POST', '/api/v1/cart/items', {
   token: userToken,
   headers: { 'Idempotency-Key': idem('timeout-cart') },
-  body: { skuId: 1, quantity: 2 }
+  body: { skuId, quantity: 2 }
 })
 const order = await request('POST', '/api/v1/orders', {
   token: userToken,
@@ -73,7 +77,7 @@ const order = await request('POST', '/api/v1/orders', {
 const orderNo = order.data.orderNo
 console.log('order created:', orderNo, order.data.status)
 
-const stockLocked = await request('GET', '/api/v1/admin/inventory/stocks/1', { token: adminToken })
+const stockLocked = await request('GET', `/api/v1/admin/inventory/stocks/${skuId}`, { token: adminToken })
 console.log('stock locked:', stockLocked.data.availableStock, 'locked:', stockLocked.data.lockedStock)
 
 let final = null
@@ -88,7 +92,7 @@ for (let i = 0; i < 20; i += 1) {
 if (!final) throw new Error('order was not cancelled by timeout scheduler')
 console.log('order after timeout:', final.status, 'cancelledAt:', final.cancelledAt)
 
-const stockAfter = await request('GET', '/api/v1/admin/inventory/stocks/1', { token: adminToken })
+const stockAfter = await request('GET', `/api/v1/admin/inventory/stocks/${skuId}`, { token: adminToken })
 console.log('stock after:', stockAfter.data.availableStock, 'locked:', stockAfter.data.lockedStock)
 
 if (stockAfter.data.availableStock !== stockBefore.data.availableStock) {

@@ -6,7 +6,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest
 @ActiveProfiles("test")
-class MallAgentApplicationTests {
+class MallAgentApplicationTests extends AbstractJwtTest {
 
     @Test
     void contextLoads() {

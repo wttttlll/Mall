@@ -46,6 +46,7 @@ public class UserService {
     private final SysPermissionMapper permissionMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
+    private final AuthVersionService authVersionService;
 
     public CurrentUserResponse currentUser() {
         SysUser user = requireUser(currentUserId());
@@ -135,26 +136,24 @@ public class UserService {
         }
 
         user.setStatus(status);
-        if (status == 0) {
-            user.setTokenVersion(nextVersion(user.getTokenVersion()));
-        }
 
         int updated = userMapper.updateById(user);
         if (updated == 0) {
             throw new BusinessException(CommonErrorCode.CONFLICT, "用户信息已被修改，请刷新后重试");
         }
+        authVersionService.bumpUsers(List.of(id));
     }
 
     @Transactional
     public void resetPassword(Long id, String newPassword) {
         SysUser user = requireUser(id);
         user.setPassword(passwordEncoder.encode(newPassword));
-        user.setTokenVersion(nextVersion(user.getTokenVersion()));
 
         int updated = userMapper.updateById(user);
         if (updated == 0) {
             throw new BusinessException(CommonErrorCode.CONFLICT, "用户信息已被修改，请刷新后重试");
         }
+        authVersionService.bumpUsers(List.of(id));
     }
 
     @Transactional
@@ -191,6 +190,7 @@ public class UserService {
             userRole.setRoleId(roleId);
             userRoleMapper.insert(userRole);
         }
+        authVersionService.bumpUsers(List.of(id));
     }
 
     private CurrentUserResponse toCurrentUserResponse(SysUser user) {

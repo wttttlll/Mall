@@ -14,7 +14,7 @@ MallAgent 是从零开发的 Java 电商后端。迁移前为模块化单体（�
 | --- | --- |
 | 语言 | Java 21 |
 | 框架 | Spring Boot 3.5.x（当前 3.5.16） |
-| 构建 | Maven 多模块（Phase 1 已完成）；`mall-app` 单 JAR |
+| 构建 | Maven 多模块；`mall-app`、`mall-user-service`、`mall-gateway` 可执行 JAR |
 | 微服务 | Spring Cloud 2025.0.x、Spring Cloud Alibaba 2025.0.0.0、Nacos 3.0.3、Spring Cloud Gateway、OpenFeign、Spring Cloud LoadBalancer |
 | ORM | MyBatis-Plus |
 | 数据库 | MySQL 8；每个服务独立 schema 与数据库账号 |
@@ -55,7 +55,7 @@ MallAgent 是从零开发的 Java 电商后端。迁移前为模块化单体（�
 ### 3.1 架构形态
 
 - **目标形态**：Spring Cloud 微服务。8 个运行时服务：`mall-gateway`、`mall-user`、`mall-product`、`mall-inventory`、`mall-trade`（购物车 + 订单）、`mall-payment`、`mall-aftersale`、`mall-content`（收藏 + 评价）。
-- **当前形态（Phase 2 完成）**：`Vue 3 → Nginx → mall-gateway → lb://mall-app`；`mall-app` 仍承载全部业务，使用原 MySQL/Redis/RabbitMQ/Flyway。Gateway 只做路由、Trace、内部头清理和异常响应，不实现 JWT/RBAC；认证仍由 mall-app 完成。
+- **当前形态（Phase 3 完成）**：`Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-app`；`mall-user` 承载用户/RBAC/认证/地址并使用 `mall_user`，`mall-app` 承载其余业务并使用 `mallagent`。Gateway 执行 JWT 校验与路由；业务服务独立校验 JWT；`/internal/**` 使用服务令牌。RS256 私钥只在 `mall-user`。
 - **迁移期形态**：Phase 3 起按 `docs/microservices/migration-plan.md` 逐服务剥离，`mall-app` 作为过渡聚合器，全部拆分完成后删除。
 - 服务内部使用本地数据库事务保证强一致；服务之间使用 Saga/TCC + 幂等 + 补偿 + 对账，接受最终一致；不引入 XA/Seata。
 - 跨服务异步协作使用 RabbitMQ + 事务性 Outbox；禁止在本地事务内直接发送 MQ 或调用 HTTP。
@@ -68,10 +68,11 @@ MallAgent 是从零开发的 Java 电商后端。迁移前为模块化单体（�
 **迁移后（Phase 1 已完成）**：根 `pom.xml` 为聚合父工程，模块结构以 `docs/microservices/target-architecture.md` 为准：
 
 ```text
-mall-common/{mall-common-core, mall-common-web}
+mall-common/{mall-common-core, mall-common-security, mall-common-web}
 mall-api/{mall-api-user, mall-api-product, mall-api-inventory, mall-api-trade, mall-api-payment}
 mall-gateway
-mall-user / mall-product / mall-inventory / mall-trade / mall-payment / mall-aftersale / mall-content
+mall-user / mall-user-service   # 已拆分：用户/RBAC/认证/地址
+mall-product / mall-inventory / mall-trade / mall-payment / mall-aftersale / mall-content
 mall-app        # 过渡期聚合启动器，全部拆分完成后删除
 ```
 
@@ -335,13 +336,13 @@ com.mallagent.<module>
 
 ### 12.0 微服务迁移阶段（2026-11-18 起）
 
-- 当前状态：**Phase 0、Phase 1（Maven 多模块化）与 Phase 2（Gateway + Nacos）已完成 2026-11-18**。Phase 2 只接入 Gateway/Nacos，未拆分业务服务、未引入 Feign、未拆分数据库、未引入分布式事务，也未提前实现 RS256/token_version。Phase 3 待技术负责人确认后开始。
+- 当前状态：**Phase 0、Phase 1（Maven 多模块化）、Phase 2（Gateway + Nacos）与 Phase 3（user/auth + RS256 + Redis 权限版本）已完成 2026-11-18**。Phase 3 已拆分 `mall-user`、`mall_user` schema、Feign 用户查询和服务身份；Phase 4（product）尚未开始，等待技术负责人确认。
 - 最终服务划分、JWT 方案、数据库方案、一致性方案和迁移节奏见：
   - `docs/microservices/architecture-decisions.md`
   - `docs/microservices/migration-progress.md`
   - `docs/microservices/migration-plan.md`
   - `docs/microservices/target-architecture.md`
-- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1/2 已通过，Phase 3 未开始。
+- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1/2/3 已通过，Phase 4 未开始。
 - 迁移期间，本文件第 3.2 节的“迁移前单模块结构”仅作为历史基线；实际工程结构以 `target-architecture.md` 为准。
 - 迁移期间不增加优惠券、秒杀、Elasticsearch、AI Agent 等新业务功能。
 

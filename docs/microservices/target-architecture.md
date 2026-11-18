@@ -379,14 +379,14 @@ spring:
   -> 如果是 /internal/**：校验 X-Internal-Token，构造系统身份或透传用户身份
   -> 如果是 /api/v1/**：
        - 公开接口：允许匿名
-       - 其他接口：要求 X-User-Id，构造 UsernamePasswordAuthenticationToken
-  -> SecurityContext 中 authorities 来自 X-Permissions
+       - 其他接口：校验 Bearer JWT，构造 JwtUserPrincipal
+  -> SecurityContext authorities 来自 JWT claims
 ```
 
-- 服务不直接解析 JWT（网关已完成），避免重复校验和密钥扩散；但保留 `JwtTokenProvider` 在 `common-core`，网关使用。
+- Phase 3 实际：Gateway 校验 JWT 后只透传 `Authorization`，**不注入**普通 `X-User-*`/`X-Roles`/`X-Permissions`；业务服务必须独立校验 JWT 和资源归属。
 - 每个服务的 `SecurityConfig` 仍需复刻自己的公开路径白名单（如商品服务的 `GET /api/v1/products/**`），网关白名单只是第一道边界；不能因为“网关放行”就在服务内全部 `permitAll`。
-- 内部 Feign 调用由 `FeignRequestInterceptor` 透传 `X-User-Id`、`X-Permissions`、`X-Trace-Id`、`X-Internal-Token`。
-- 定时任务/系统调用使用 `X-System-Call: true` + 内部令牌，不伪造用户。
+- 内部 Feign 调用通过 `ServiceTokenFeignInterceptor` 添加 `X-Service-Token` 和 `X-Caller-Service`，不伪造用户身份；`/internal/**` 由服务端 HMAC 过滤器校验。
+- 定时任务/系统调用使用服务令牌，不伪造用户。
 
 ### 6.4 系统健康检查
 
@@ -422,7 +422,7 @@ spring:
 
 ## 7. 认证与授权设计
 
-> 最终决策、生命周期与异常策略见 [`architecture-decisions.md`](architecture-decisions.md) ADR-002。当前单体实现仍是 HMAC + 每请求回库加载权限；Phase 4 切换为 RS256 + Redis 权限版本 + Gateway 统一校验。
+> 最终决策、生命周期与异常策略见 [`architecture-decisions.md`](architecture-decisions.md) ADR-002。Phase 3 已切换为 RS256 + Redis 权限版本 + Gateway 校验，同时业务服务保留独立校验。
 
 ### 7.1 Token 设计（RS256）
 
@@ -448,7 +448,7 @@ Access Token Claims：
 
 - 私钥（PKCS#8）只由 `mall-user` 持有，通过 `JWT_PRIVATE_KEY` 注入；Gateway 只持有公钥 `JWT_PUBLIC_KEY`。
 - JWT Header 带 `kid`，支持双公钥滚动；私钥不进入 Nacos 明文、Git、镜像或前端。
-- 当前项目为 HMAC；Phase 4 在维护窗口切换 RS256，旧 Token 失效，用户重新登录。
+- Phase 3 已切换 RS256；旧 HMAC Token 失效，用户重新登录。当前无生产用户数据切换，影响可控。
 
 ### 7.2 Gateway 校验与权限版本
 
@@ -460,9 +460,9 @@ Access Token Claims：
    - 命中且 token.ver == 当前版本 -> 通过
    - 未命中 -> 调用 mall-user /internal/auth/version/{userId}，回填 Redis
    - 用户服务/Redis 不可用 -> 受保护请求 503（fail closed）
-5. 删除客户端伪造的 X-User-* / X-Permissions / X-Token-*
-6. 注入 X-User-Id / X-Username / X-Roles / X-Permissions / X-Token-Version
-7. 注入 X-Request-Id / X-Trace-Id / X-Internal-Token
+5. 删除客户端伪造的 X-User-* / X-Roles / X-Permissions / X-Token-* / X-Internal-Token
+6. 不注入任何普通身份头，只透传 Authorization、X-Request-Id、X-Trace-Id
+7. 业务服务再次独立校验 JWT、黑名单和 token_version，并做资源归属/权限校验
 ```
 
 - Redis 版本 Key：`mallagent:auth:user:ver:{userId}`，TTL 10 分钟。
@@ -546,7 +546,7 @@ spring:
 - 管理员/Namespace/配置初始化由 `config/nacos/init-nacos.sh` 完成，可重复执行；已有管理员密码不被重置，已有配置默认不覆盖。
 - 本地 Docker Hub 不可达时只替换 `NACOS_IMAGE`，不改变版本。
 - Gateway 的 Nacos Config starter 会默认带入 Druid，已显式排除；Gateway 不得出现 JDBC/连接池依赖。
-- Phase 2 Gateway 只做路由/Trace/边界清理，不做 JWT 认证；认证仍由 mall-app 完成。
+- Phase 2 Gateway 只做路由/Trace/边界清理；Phase 3 Gateway 接管 JWT 校验，并继续做 Trace/边界清理。
 
 ---
 

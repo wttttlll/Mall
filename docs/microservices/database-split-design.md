@@ -168,6 +168,18 @@ GRANT ALL PRIVILEGES ON mall_user.*      TO 'mall_user'@'%';
 - 生产环境密码通过 Secret/环境变量注入，不写入仓库。
 - 测试环境使用独立 schema 后缀（如 `mall_user_test`）或独立 MySQL 实例。
 
+Phase 3 实测隔离：
+
+```text
+mall_user  -> mallagent.sys_user  : ERROR 1142
+mallagent  -> mall_user.sys_user  : ERROR 1142
+mall_user  -> mall_user.sys_user  : OK
+```
+
+- `mall_user` schema 实际包含 7 张用户表 + `auth_version_sync`。
+- 用户主键、密码哈希、角色/权限/地址 ID 在迁移脚本中显式保留。
+- 旧库 `mallagent` 用户表暂不删除，作为回滚输入；`mall-app` 运行代码不再访问。
+
 ---
 
 ## 5. Flyway 重组
@@ -451,9 +463,9 @@ CREATE TABLE consumed_event
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci;
 ```
 
-### 7.6 认证版本同步表（可选，`mall_user`）
+### 7.6 认证版本同步表（Phase 3 已实现，`mall_user`）
 
-用于 DB `token_version` 已递增但 Redis 写失败时的重试。也可以复用 `outbox_event`（事件 `auth.version.changed`），二选一。
+用于 DB `token_version` 已递增但 Redis 写失败时的重试。Phase 3 选择独立表 `auth_version_sync`，未复用 `outbox_event`。
 
 ```sql
 CREATE TABLE auth_version_sync
@@ -472,11 +484,13 @@ CREATE TABLE auth_version_sync
 
 规则：
 
-- DB `sys_user.token_version` 是权威；Redis `mallagent:auth:user:ver:{userId}` 是缓存。
-- 版本递增与 `auth_version_sync` 记录在同一本地事务。
-- 同步任务写 Redis 成功后置 `SYNCED`；失败退避重试，超限 `FAILED` + 告警。
-- Gateway 缓存未命中时调用用户服务内省，避免 Redis 丢数据导致误放行。
+- DB `sys_user.token_version` 是权威；Redis `mallagent:auth:user:ver:{userId}` 是缓存，TTL 10 分钟。
+- 业务事务内**先删除** Redis 版本 Key；删除失败立即抛异常回滚，避免旧缓存覆盖新版本。
+- 版本递增后注册 `afterCommit` 回调写新版本；失败写 `auth_version_sync`（PENDING）。
+- 调度器每 30 秒重试；成功删除记录，失败 `markFailed` 退避。
+- Gateway/业务服务缓存未命中时调用用户服务内省，避免 Redis 丢数据导致误放行。
 - 高敏感接口可强制内省，不接受缓存陈旧。
+- Phase 3 实际表结构：`V3__create_auth_version_sync.sql`；`status` 主要使用 `PENDING`，成功后删除。
 
 ### 7.7 对账任务表（可选）
 

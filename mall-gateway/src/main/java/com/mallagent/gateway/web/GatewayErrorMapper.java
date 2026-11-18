@@ -22,6 +22,9 @@ public final class GatewayErrorMapper {
     }
 
     public static GatewayError resolve(Throwable error) {
+        if (error instanceof GatewayAuthException auth) {
+            return new GatewayError(auth.status(), auth.code(), auth.getMessage());
+        }
         if (error instanceof DataBufferLimitException) {
             return new GatewayError(HttpStatus.PAYLOAD_TOO_LARGE,
                     CommonErrorCode.BAD_REQUEST.code(), "请求体过大");

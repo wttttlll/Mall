@@ -1,4 +1,4 @@
-package com.mallagent.integration;
+package com.mallagent.user.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.mallagent.common.exception.BusinessException;
@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class AuthFlowIntegrationTest extends AbstractIntegrationTest {
+class AuthFlowIntegrationTest extends AbstractUserServiceIntegrationTest {
 
     @Autowired
     private AuthService authService;

@@ -11,7 +11,7 @@ import java.time.Duration;
 @Service
 public class TokenBlacklistService {
 
-    private static final String KEY_PREFIX = "mallagent:auth:blacklist:";
+    private static final String KEY_PREFIX = AuthKeys.BLACKLIST_PREFIX;
 
     private final StringRedisTemplate redisTemplate;
 

@@ -43,7 +43,7 @@
 
 ## 3. 微服务改造文档
 
-> 状态：Phase 0（基线、版本烟测）、Phase 1（Maven 多模块化）与 Phase 2（Gateway + Nacos）已于 2026-11-18 完成。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-app`；业务仍全部由 `mall-app` 承载，使用原 MySQL/Redis/RabbitMQ；Phase 3 待技术负责人确认后开始。
+> 状态：Phase 0（基线、版本烟测）、Phase 1（Maven 多模块化）、Phase 2（Gateway + Nacos）与 Phase 3（user/auth + RS256 + Redis 权限版本）已于 2026-11-18 完成。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-app`；用户数据在 `mall_user`，其余业务在 `mallagent`。Phase 4（product）尚未开始，等待技术负责人确认。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -58,6 +58,7 @@
 | [`microservices/baseline-report.md`](microservices/baseline-report.md) | Phase 0 真实环境、测试、运行与依赖烟测结果 |
 | [`microservices/phase1-report.md`](microservices/phase1-report.md) | Phase 1 多模块化结果、模块依赖、API/测试/部署验收与回滚 |
 | [`microservices/phase2-report.md`](microservices/phase2-report.md) | Phase 2 Gateway/Nacos 部署、路由、Trace、安全边界、测试与故障恢复 |
+| [`microservices/phase3-report.md`](microservices/phase3-report.md) | Phase 3 user/auth 拆分、RS256、Redis 权限版本、Feign 服务身份、数据迁移/回滚演练与验收 |
 | [`microservices/migration-progress.md`](microservices/migration-progress.md) | Phase 0–10 状态、验收证据、提交与遗留问题 |
 
 ## 4. 每阶段文档门禁

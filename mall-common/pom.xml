@@ -13,6 +13,7 @@
     <name>mall-common</name>
     <modules>
         <module>mall-common-core</module>
+        <module>mall-common-security</module>
         <module>mall-common-web</module>
     </modules>
 </project>

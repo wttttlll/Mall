@@ -27,6 +27,7 @@ function Test-MallAgentOwner {
     $escapedRoot = [regex]::Escape($Root)
     return ($Owner.CommandLine -match $escapedRoot) -or
         ($Owner.CommandLine -match 'mall-app-0\.0\.1-SNAPSHOT\.jar') -or
+        ($Owner.CommandLine -match 'mall-user-service-0\.0\.1-SNAPSHOT\.jar') -or
         ($Owner.CommandLine -match 'mall-gateway-0\.0\.1-SNAPSHOT\.jar')
 }
 
@@ -71,6 +72,8 @@ $envValues = Read-DotEnv -Path $envFile
 
 $backendPort = [int](Get-EnvValue $envValues 'BACKEND_PORT' '18080')
 $backendManagementPort = [int](Get-EnvValue $envValues 'MANAGEMENT_PORT' '18081')
+$userPort = [int](Get-EnvValue $envValues 'USER_PORT' '18082')
+$userManagementPort = [int](Get-EnvValue $envValues 'USER_MANAGEMENT_PORT' '18083')
 $gatewayPort = [int](Get-EnvValue $envValues 'GATEWAY_PORT' '8080')
 $gatewayManagementPort = [int](Get-EnvValue $envValues 'GATEWAY_MANAGEMENT_PORT' '18084')
 
@@ -81,6 +84,10 @@ if ($gatewayOwner -and -not (Test-MallAgentOwner $gatewayOwner)) {
 $backendOwner = Get-PortOwner $backendPort
 if ($backendOwner -and -not (Test-MallAgentOwner $backendOwner)) {
     throw "Port $backendPort is occupied by $($backendOwner.Name) (PID $($backendOwner.ProcessId))."
+}
+$userOwner = Get-PortOwner $userPort
+if ($userOwner -and -not (Test-MallAgentOwner $userOwner)) {
+    throw "Port $userPort is occupied by $($userOwner.Name) (PID $($userOwner.ProcessId))."
 }
 if ($gatewayOwner) {
     Write-Host "MallAgent gateway is already running on port $gatewayPort." -ForegroundColor Green
@@ -121,7 +128,18 @@ $env:NACOS_USERNAME = Get-EnvValue $envValues 'NACOS_USERNAME' 'nacos'
 $env:NACOS_PASSWORD = Get-EnvValue $envValues 'NACOS_ADMIN_PASSWORD' ''
 $env:NACOS_NAMESPACE = Get-EnvValue $envValues 'NACOS_NAMESPACE' 'mallagent-dev'
 $env:NACOS_GROUP = Get-EnvValue $envValues 'NACOS_GROUP' 'MALLAGENT'
+$env:MALL_USER_DB_NAME = Get-EnvValue $envValues 'MALL_USER_DB_NAME' 'mall_user'
+$env:MALL_USER_DB_USER = Get-EnvValue $envValues 'MALL_USER_DB_USER' 'mall_user'
+$env:MALL_USER_DB_PASSWORD = Get-EnvValue $envValues 'MALL_USER_DB_PASSWORD' ''
+$env:JWT_PRIVATE_KEY_PATH = (Join-Path $Root '.run\jwt\private.pem')
+$env:JWT_PUBLIC_KEY_PATH = (Join-Path $Root '.run\jwt\public.pem')
+$env:MALL_INTERNAL_TOKEN_SECRET = Get-EnvValue $envValues 'MALL_INTERNAL_TOKEN_SECRET' ''
 if (-not $env:NACOS_PASSWORD) { throw 'NACOS_ADMIN_PASSWORD is required in .env.' }
+if (-not $env:MALL_USER_DB_PASSWORD) { throw 'MALL_USER_DB_PASSWORD is required in .env.' }
+if (-not $env:MALL_INTERNAL_TOKEN_SECRET) { throw 'MALL_INTERNAL_TOKEN_SECRET is required in .env.' }
+if (-not (Test-Path $env:JWT_PRIVATE_KEY_PATH) -or -not (Test-Path $env:JWT_PUBLIC_KEY_PATH)) {
+    throw 'JWT keys are missing; run: node scripts/security/generate-jwt-keys.mjs .run/jwt'
+}
 
 Write-Host 'Building all Maven modules ...' -ForegroundColor Cyan
 Push-Location $Root
@@ -142,6 +160,27 @@ $backend = Start-Process -FilePath 'java' -ArgumentList @('-jar', $backendJar) `
     -WindowStyle Hidden -PassThru
 Set-Content -LiteralPath (Join-Path $RunDir 'backend.pid') -Value $backend.Id
 Write-Host "mall-app started, PID $($backend.Id), port $backendPort" -ForegroundColor Green
+
+# mall-user needs its own DB credentials and private key. Only this process gets them.
+$env:SERVER_PORT = "$userPort"
+$env:MANAGEMENT_PORT = "$userManagementPort"
+$env:MYSQL_DATABASE = $env:MALL_USER_DB_NAME
+$env:MYSQL_USER = $env:MALL_USER_DB_USER
+$env:MYSQL_PASSWORD = $env:MALL_USER_DB_PASSWORD
+$userJar = Join-Path $Root 'mall-user-service\target\mall-user-service-0.0.1-SNAPSHOT.jar'
+$user = Start-Process -FilePath 'java' -ArgumentList @('-jar', $userJar) `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput (Join-Path $RunDir 'user.log') `
+    -RedirectStandardError (Join-Path $RunDir 'user.err.log') `
+    -WindowStyle Hidden -PassThru
+Set-Content -LiteralPath (Join-Path $RunDir 'user.pid') -Value $user.Id
+Write-Host "mall-user started, PID $($user.Id), port $userPort" -ForegroundColor Green
+Wait-HttpOk -Url "http://localhost:$userManagementPort/actuator/health/readiness" -Seconds 150 -Label 'mall-user readiness'
+
+# Restore mall-app DB values before any later process reuses the shell env.
+$env:MYSQL_DATABASE = Get-EnvValue $envValues 'MYSQL_DATABASE' 'mallagent'
+$env:MYSQL_USER = Get-EnvValue $envValues 'MYSQL_USER' 'mallagent'
+$env:MYSQL_PASSWORD = Get-EnvValue $envValues 'MYSQL_PASSWORD' 'mallagent'
 
 # SERVER_PORT has higher precedence than the GATEWAY_PORT placeholder in application.yml.
 $env:SERVER_PORT = "$gatewayPort"
@@ -182,11 +221,12 @@ Wait-HttpOk -Url "http://localhost:$gatewayPort/api/v1/system/health" -Seconds 1
 Wait-HttpOk -Url 'http://localhost:5173' -Seconds 60 -Label 'Frontend'
 
 Write-Host ''
-Write-Host 'MallAgent Phase 2 local gateway environment is ready.' -ForegroundColor Green
+Write-Host 'MallAgent Phase 3 local gateway environment is ready.' -ForegroundColor Green
 Write-Host "Frontend:        http://localhost:5173"
 Write-Host "Gateway API:     http://localhost:$gatewayPort/api/v1"
 Write-Host "Gateway health:  http://localhost:$gatewayManagementPort/actuator/health"
 Write-Host "mall-app direct: http://localhost:$backendPort/api/v1/system/health"
+Write-Host "mall-user:       http://localhost:$userPort"
 Write-Host "Nacos console:   http://localhost:8849"
-Write-Host 'Logs: .run\gateway.log, .run\backend.log, .run\frontend.log'
+Write-Host 'Logs: .run\gateway.log, .run\backend.log, .run\user.log, .run\frontend.log'
 Write-Host 'Stop: powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1'

@@ -42,6 +42,7 @@ public class RoleService {
     private final SysRolePermissionMapper rolePermissionMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final SysPermissionMapper permissionMapper;
+    private final AuthVersionService authVersionService;
 
     public List<RoleResponse> list() {
         return roleMapper.selectList(new LambdaQueryWrapper<SysRole>()
@@ -81,6 +82,7 @@ public class RoleService {
         if ("SUPER_ADMIN".equals(role.getRoleCode()) && request.status() != null && request.status() == 0) {
             throw new BusinessException(UserErrorCode.BUILT_IN_ROLE);
         }
+        Integer previousStatus = role.getStatus();
 
         role.setRoleName(request.roleName().trim());
         role.setDescription(request.description());
@@ -94,6 +96,9 @@ public class RoleService {
         int updated = roleMapper.updateById(role);
         if (updated == 0) {
             throw new BusinessException(CommonErrorCode.CONFLICT, "角色信息已被修改，请刷新后重试");
+        }
+        if (!Objects.equals(previousStatus, role.getStatus())) {
+            authVersionService.bumpUsers(userRoleMapper.selectUserIdsByRoleId(id));
         }
         return toResponse(role);
     }
@@ -146,6 +151,7 @@ public class RoleService {
             rolePermission.setPermissionId(permissionId);
             rolePermissionMapper.insert(rolePermission);
         }
+        authVersionService.bumpUsers(userRoleMapper.selectUserIdsByRoleId(id));
     }
 
     private SysRole requireRole(Long id) {

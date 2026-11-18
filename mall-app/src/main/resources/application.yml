@@ -38,6 +38,12 @@ spring:
         group: ${NACOS_GROUP:MALLAGENT}
         file-extension: yaml
         refresh-enabled: true
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
 
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:mallagent}?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
@@ -130,19 +136,18 @@ management:
 
 mallagent:
   jwt:
-    # 本地开发默认值；生产环境必须通过 JWT_SECRET 注入至少 32 字节的密钥
-    secret: ${JWT_SECRET:mallagent-local-dev-secret-change-me-0123456789abcdef}
-    issuer: mallagent
-    access-token-ttl: 30m
-    refresh-token-ttl: 7d
-  auth:
-    max-failures: 5
-    lock-duration: 15m
-  admin:
-    username: admin
-    init-password: ${ADMIN_INIT_PASSWORD:Admin@123456}
-    # 本地/Compose 默认开启；Kubernetes 稳定运行阶段由环境变量关闭。
-    init-enabled: ${ADMIN_INIT_ENABLED:true}
+    # mall-app 只持有公钥；私钥只在 mall-user 中
+    public-key-path: ${JWT_PUBLIC_KEY_PATH:}
+    public-key: ${JWT_PUBLIC_KEY:}
+    issuer: ${JWT_ISSUER:mallagent}
+    audience: ${JWT_AUDIENCE:mallagent-api}
+    key-id: ${JWT_KEY_ID:mallagent-2026-11}
+    access-token-ttl: ${JWT_ACCESS_TTL:30m}
+    refresh-token-ttl: ${JWT_REFRESH_TTL:7d}
+    clock-skew: ${JWT_CLOCK_SKEW:30s}
+  internal:
+    token-secret: ${MALL_INTERNAL_TOKEN_SECRET:}
+    max-clock-skew: ${MALL_INTERNAL_CLOCK_SKEW:5m}
   product:
     cache:
       category-tree-ttl: 1h

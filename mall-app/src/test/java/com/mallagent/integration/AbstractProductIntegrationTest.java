@@ -2,7 +2,7 @@ package com.mallagent.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.mallagent.module.product.service.ProductCacheService;
-import com.mallagent.module.user.entity.SysUser;
+import com.mallagent.support.TestUsers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.web.servlet.MvcResult;
@@ -121,11 +121,8 @@ abstract class AbstractProductIntegrationTest extends AbstractIntegrationTest {
         return body(result);
     }
 
-    protected void assignRole(String adminToken, String username, String roleCode) throws Exception {
-        SysUser target = user(username);
-        MvcResult result = putJson("/api/v1/admin/users/" + target.getId() + "/roles",
-                Map.of("roleIds", List.of(roleId(roleCode))), adminToken);
-        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+    protected void assignRole(String adminToken, String username, String roleCode) {
+        TestUsers.assignRole(username, roleCode);
     }
 
     protected String spuDetailCacheKey(Long spuId) {

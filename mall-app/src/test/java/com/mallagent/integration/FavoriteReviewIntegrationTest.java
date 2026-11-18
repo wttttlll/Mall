@@ -104,8 +104,6 @@ class FavoriteReviewIntegrationTest extends AbstractOrderIntegrationTest {
         OrderProduct product = createOrderProduct(admin.accessToken(), "20.00", 10);
         Long addressId = createAddress(user.token());
         String orderNo = completedOrder(admin, user, product, addressId);
-        assertThat(putJson("/api/v1/users/me", Map.of("nickname", "评测用户"), user.token())
-                .getResponse().getStatus()).isEqualTo(200);
 
         MvcResult created = review(user.token(), orderNo, product.skuId(), 5, "商品很好，物流也快");
         assertThat(created.getResponse().getStatus()).isEqualTo(201);
@@ -167,12 +165,7 @@ class FavoriteReviewIntegrationTest extends AbstractOrderIntegrationTest {
         assertThat(body(strangerReview).path("code").asInt()).isEqualTo(20003);
         assertThat(productReviewMapper.selectCount(new LambdaQueryWrapper<ProductReview>()
                 .eq(ProductReview::getOrderNo, orderNo))).isZero();
-
-        assertThat(putJson("/api/v1/users/me", Map.of("nickname", "订单本人"), owner.token())
-                .getResponse().getStatus()).isEqualTo(200);
-        String strangerNickname = body(getJson("/api/v1/users/me", stranger.token()))
-                .path("data").path("nickname").asText(null);
-        assertThat(strangerNickname).isNotEqualTo("订单本人");
+        // 用户资料昵称更新/隔离由 mall-user-service 的 ProfileIntegrationTest 覆盖。
     }
 
     private MvcResult addFavorite(String token, Long spuId) throws Exception {

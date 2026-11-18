@@ -59,9 +59,10 @@ const productList = await request('GET', '/api/v1/products?pageNum=1&pageSize=2'
 if (productList.data.total < 1) throw new Error('no products')
 record('product list', `total=${productList.data.total}`)
 
-const productDetail = await request('GET', '/api/v1/products/1')
+const firstSpuId = productList.data.list[0].id
+const productDetail = await request('GET', `/api/v1/products/${firstSpuId}`)
 const skuId = productDetail.data.skus[0].id
-record('product detail', `spu=1 sku=${skuId}`)
+record('product detail', `spu=${firstSpuId} sku=${skuId}`)
 
 const registered = await request('POST', '/api/v1/auth/register', {
   expectedStatus: 201,
@@ -135,7 +136,7 @@ const completed = await request('POST', `/api/v1/orders/${orderNo}/confirm-recei
 if (completed.data.status !== 'COMPLETED') throw new Error('confirm status mismatch')
 record('confirm receipt', completed.data.status)
 
-const favorite = await request('POST', '/api/v1/favorites/1', { token: userToken })
+const favorite = await request('POST', `/api/v1/favorites/${firstSpuId}`, { token: userToken })
 if (favorite.data.favorite !== true) throw new Error('favorite failed')
 const favorites = await request('GET', '/api/v1/favorites', { token: userToken })
 record('favorite add/list', `count=${favorites.data.total}`)
@@ -146,7 +147,7 @@ const review = await request('POST', '/api/v1/reviews', {
   body: { orderNo, skuId, rating: 5, content: 'Phase 1 E2E review' }
 })
 if (review.data.rating !== 5) throw new Error('review failed')
-const reviews = await request('GET', '/api/v1/products/1/reviews')
+const reviews = await request('GET', `/api/v1/products/${firstSpuId}/reviews`)
 record('review create/list', `reviewCount=${reviews.data.reviewCount}`)
 
 const afterSale = await request('POST', '/api/v1/after-sales', {

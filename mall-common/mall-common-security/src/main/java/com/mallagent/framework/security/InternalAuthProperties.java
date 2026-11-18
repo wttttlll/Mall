@@ -1,0 +1,20 @@
+package com.mallagent.framework.security;
+
+import lombok.Data;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.time.Duration;
+
+/**
+ * 服务间认证配置。
+ */
+@Data
+@ConfigurationProperties(prefix = "mallagent.internal")
+public class InternalAuthProperties {
+
+    /** 服务间 HMAC 共享密钥，至少 32 字节，通过环境变量/Secret 注入。 */
+    private String tokenSecret;
+
+    /** 允许的时钟偏差，默认 5 分钟。 */
+    private Duration maxClockSkew = Duration.ofMinutes(5);
+}

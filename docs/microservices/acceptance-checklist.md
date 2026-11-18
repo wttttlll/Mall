@@ -184,7 +184,7 @@ docker compose logs gateway | grep -i trace
 
 ---
 
-## 4. Phase 3：product 服务
+## 4. Phase 4：product 服务（未开始）
 
 ### 4.1 功能
 
@@ -224,51 +224,64 @@ curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:8080/api/v1/a
 
 ---
 
-## 5. Phase 4：user / 认证服务
+## 5. Phase 3：user / 认证服务（2026-11-18 已完成）
 
 ### 5.1 功能
 
-- [ ] 注册/登录/刷新/登出/登录锁定/禁用用户正常。
-- [ ] `/users/me` 返回用户信息与权限码。
-- [ ] 地址增删改查/默认地址正常。
-- [ ] 管理员用户/角色/权限查询与分配正常。
-- [ ] 权限变更后旧 Token 失效，重新登录生效。
-- [ ] 普通用户访问管理端 403。
+- [x] 注册/登录/刷新/登出/登录锁定/禁用用户正常（`AuthFlowIntegrationTest` 5 个）。
+- [x] `/users/me` 返回用户信息与权限码（E2E + `ProfileIntegrationTest`）。
+- [x] 地址增删改查/默认地址正常（`AddressIntegrationTest` 3 个）。
+- [x] 管理员用户/角色/权限查询与分配正常（`RbacAdminIntegrationTest` 4 个）。
+- [x] 权限变更后旧 Token 失效，重新登录生效。
+- [x] 普通用户访问管理端 403（E2E 实测）。
 
 ### 5.2 安全
 
-- [ ] JWT 使用 RS256；私钥只在 `mall-user`，Gateway 只有公钥；Header 带 `kid`，双公钥轮换可用。
-- [ ] Gateway 校验签名、`iss`、`aud`、`exp`、`type`、黑名单、`token_version`。
-- [ ] Redis 权限版本 `mallagent:auth:user:ver:{userId}` 生效；缓存未命中调用用户服务内省；Redis/用户服务不可用时受保护请求 503。
-- [ ] 权限/角色/账号/密码变更递增 `token_version`；DB 提交后 Redis 同步失败进入重试；最大陈旧窗口已记录。
-- [ ] 网关删除客户端伪造的 `X-User-Id`/`X-Permissions`/`X-Token-*`。
-- [ ] Gateway 向业务服务注入内部令牌；直连业务服务无内部令牌时被拒绝。
-- [ ] 下游服务不再查询 `sys_user/sys_role/sys_permission`。
-- [ ] `mall_user` 账号不能访问其他 schema。
-- [ ] 登出后旧 Access Token 立即失效；Refresh Token 一次性消费。
-- [ ] 管理员全权限 Token Header < 4 KB（实测记录）。
+- [x] JWT 使用 RS256；私钥只在 `mall-user`，Gateway/`mall-app` 只有公钥；Header 带 `kid=mallagent-2026-11`。
+- [ ] 双公钥 `kid` 滚动轮换已设计，但未做双密钥并行演练（Phase 3 遗留）。
+- [x] Gateway 校验签名、`iss`、`aud`、`exp`、`type`、黑名单、`token_version`。
+- [x] Redis 权限版本 `mallagent:auth:user:ver:{userId}` 生效；缓存未命中调用用户服务内省；Redis 停止实测 503 fail closed；用户服务暂停/停止实测 503/504。
+- [x] 权限/角色/账号/密码变更递增 `token_version`；DB 提交后 Redis 同步失败记录 `auth_version_sync` 并由 30s 调度重试；`AuthVersionServiceTest` 4 个覆盖失败路径。
+- [x] 网关删除客户端伪造的 `X-User-*`/`X-Roles`/`X-Permissions`/`X-Token-*`；伪造头实测 401。
+- [x] 业务服务独立校验 JWT，不依赖 Gateway 注入的普通身份头。
+- [x] 内部 Feign 使用 HMAC `X-Service-Token`；`/internal/**` 无令牌 401；Gateway 不暴露 `/internal/**`。
+- [x] 下游服务不再查询 `sys_user/sys_role/sys_permission`。
+- [x] `mall_user` 账号不能访问其他 schema；反向也不能访问 `mall_user`（实测 1142）。
+- [x] 登出后旧 Access Token 立即失效；Refresh Token 一次性消费。
+- [x] 管理员全权限 Token 实测 2190 字节 < 4 KB。
 
 ### 5.3 契约与数据
 
-- [ ] Token Claims 包含 `aud/roles/perms/ver`，结构文档化。
-- [ ] 7 张表复制完成；权限种子与旧库一致。
-- [ ] 权限码清单 diff 为空。
-- [ ] 用户/角色/权限页面与基线一致。
+- [x] Token Claims 包含 `iss/aud/sub/username/roles/perms/ver/type/jti/iat/exp`。
+- [x] 7 张表迁移/复制演练完成；权限种子 56 条与旧库一致。
+- [x] 权限码清单与 Phase 0 基线一致（OpenAPI 66 路径零差异，权限码抽查一致）。
+- [ ] 浏览器级用户/角色/权限页面回归未单独执行；API 与前端契约未变，E2E 覆盖 API 链路。
+- [x] 数据迁移/校验/回滚在隔离 schema 演练通过。
+- [ ] 实际开发库用户数据切换未执行，等待技术负责人确认。
 
 ### 5.4 命令
 
 ```bash
-curl -fsS -X POST http://localhost:8080/api/v1/auth/login \
+curl -fsS -X POST http://localhost:18082/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"***"}'
-curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/users/me
-curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/admin/users
+curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:18082/api/v1/users/me
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:18082/api/v1/admin/users
 ```
 
-### 5.5 风险/回滚
+### 5.5 实测证据
 
-- 风险：Token 体积、权限变更重登、Header 伪造、Redis 黑名单故障。
-- 回滚：网关切回单体认证；单体恢复 JWT 过滤器；反向复制用户数据。
+- `mvn clean verify`：188 tests，0 失败/错误/跳过。
+- 专用库 E2E：`mallagent_phase3_e2e` / `mall_user_phase3_e2e` 全链路通过。
+- 超时 E2E：订单取消、库存释放通过。
+- OpenAPI：合并公开路径 66，0 added/removed/changed。
+- Compose：8 组件 healthy；`user` 无宿主端口。
+- 故障：user 暂停/停止、Redis 停止、Gateway/backend 重启、Nacos 停止/恢复均符合 fail closed 或缓存继续服务预期。
+
+### 5.6 风险/回滚
+
+- 风险：Token 体积、权限变更重登、Header 伪造、Redis 黑名单故障、事务内 Feign。
+- 回滚：切回 `phase2-complete-2026-11-18`；停止 `user` 服务；必要时执行数据回滚脚本。
 
 ---
 
@@ -545,11 +558,11 @@ kubectl rollout status deployment/mall-gateway -n mallagent
 
 | 当前测试 | 目标归属 | 等价/替代测试 | 已执行 |
 | --- | --- | --- | --- |
-| `MallAgentApplicationTests` | 各服务 | 每服务 context smoke | [ ] |
-| `SystemHealthControllerTest` | gateway | 网关健康接口 | [ ] |
-| `AuthFlowIntegrationTest` | user | 用户服务认证链路 | [ ] |
-| `RbacAdminIntegrationTest` | user | RBAC 管理链路 | [ ] |
-| `AddressIntegrationTest` | user | 地址 CRUD/默认地址 | [ ] |
+| `MallAgentApplicationTests` | 各服务 | mall-app/user-service context smoke | [x] |
+| `SystemHealthControllerTest` | gateway | mall-app 健康接口；Gateway 健康由 Compose 实测 | [x] |
+| `AuthFlowIntegrationTest` | user | 用户服务认证链路 | [x] |
+| `RbacAdminIntegrationTest` | user | RBAC 管理链路 | [x] |
+| `AddressIntegrationTest` | user | 地址 CRUD/默认地址 | [x] |
 | `ProductCategoryBrandIntegrationTest` | product | 分类/品牌链路 | [ ] |
 | `ProductSpuSkuIntegrationTest` | product | SPU/SKU/规格链路 | [ ] |
 | `ProductLogicalDeleteCycleTest` | product | 逻辑删除/唯一索引 | [ ] |

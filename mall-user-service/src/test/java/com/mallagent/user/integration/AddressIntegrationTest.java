@@ -1,4 +1,4 @@
-package com.mallagent.integration;
+package com.mallagent.user.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
@@ -9,7 +9,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class AddressIntegrationTest extends AbstractIntegrationTest {
+class AddressIntegrationTest extends AbstractUserServiceIntegrationTest {
 
     @Test
     void addressCrudAndDefaultSwitching() throws Exception {

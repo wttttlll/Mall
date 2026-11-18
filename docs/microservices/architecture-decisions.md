@@ -279,8 +279,8 @@ WHERE order_no = ?
 - Phase 0：基线、版本烟测、文档（本次）。
 - Phase 1：多模块化，仍单 JAR。
 - Phase 2：Gateway + Nacos，单体在后。
-- Phase 3：product。
-- Phase 4：user/auth（RS256 + Redis 版本）。
+- Phase 3：user/auth（RS256 + Redis 版本）——2026-11-18 技术负责人调整并已完成。
+- Phase 4：product。
 - Phase 5：inventory + Saga（最高风险）。
 - Phase 6：trade（cart + order）。
 - Phase 7：payment。
@@ -400,11 +400,30 @@ Client -> Gateway
 
 ---
 
+## 9.2 Phase 3 实施记录（2026-11-18）
+
+| 决策 | 实施 |
+| --- | --- |
+| 服务拆分 | 新增 `mall-user-service`，服务名 `mall-user`；用户/RBAC/认证/地址迁出 `mall-app` |
+| 数据库 | `mall_user` schema + 专用账号；用户表 ID/密码哈希/角色权限/地址保留 |
+| Flyway | `V1__baseline_user.sql`、`V2__seed_user_rbac.sql`、`V3__create_auth_version_sync.sql` |
+| JWT | RS256，`kid=mallagent-2026-11`；私钥只在 user，公钥给 gateway/app |
+| 认证 | Gateway + 业务服务双重校验；不注入/不信任普通 `X-User-*` |
+| 权限版本 | DB `token_version` 权威；提交前删 Redis、提交后写；`auth_version_sync` 30s 补偿 |
+| 服务身份 | HMAC `X-Service-Token`，5 分钟偏移，常量时间比较；`/internal/**` 不暴露 |
+| Feign | `UserQueryApi`、`UserAddressQueryApi`、`TokenVersionClient`；独立 contextId |
+| 路由 | auth/users/address/admin users|roles|permissions -> `lb://mall-user`；其余 -> `lb://mall-app` |
+| 测试 | 188 全绿；12 个用户测试迁到 user-service；新增 profile 1、安全 6、版本补偿 4 |
+| 数据迁移 | 隔离 schema 演练通过；实际开发数据切换待确认 |
+| 回滚 | 代码回 `phase2-complete-2026-11-18`；旧库用户表未覆盖 |
+
+---
+
 ## 10. 决策后果与待办
 
 | 后果 | 应对 |
 | --- | --- |
-| RS256 需要密钥生成/轮换脚本 | Phase 4 增加本地密钥生成脚本与 `kid` 轮换说明 |
+| RS256 需要密钥生成/轮换脚本 | Phase 3 已增加 `scripts/security/generate-jwt-keys.mjs` 与 `kid`；轮换流程待部署阶段补充 |
 | Redis 版本缓存有 ≤10 分钟陈旧窗口 | 高敏感操作强制内省；Outbox/重试同步版本 |
 | Token 变大 | 监控 Header；超过 4 KB 切换内省/权限摘要 |
 | 迟到支付需要退款 | 支付服务增加 `LATE_PAYMENT` 退款原因与对账任务 |

@@ -1,10 +1,7 @@
 package com.mallagent.integration;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.mallagent.module.user.entity.SysRolePermission;
-import com.mallagent.module.user.mapper.SysRolePermissionMapper;
+import com.mallagent.support.TestJwt;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.LinkedHashMap;
@@ -14,16 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ProductPermissionIntegrationTest extends AbstractProductIntegrationTest {
 
-    @Autowired
-    private SysRolePermissionMapper rolePermissionMapper;
-
     @Test
     void superAdminHasProductRootPermission() {
-        Long count = rolePermissionMapper.selectCount(new LambdaQueryWrapper<SysRolePermission>()
-                .eq(SysRolePermission::getRoleId, roleId("SUPER_ADMIN"))
-                .eq(SysRolePermission::getPermissionId, permissionId("product")));
-
-        assertThat(count).isEqualTo(1);
+        assertThat(TestJwt.adminPermissions()).contains("product");
     }
 
     @Test

@@ -46,6 +46,10 @@ public class AdminAccountInitializer implements ApplicationRunner {
         if (existing != null && existing > 0) {
             return;
         }
+        if (adminProperties.getInitPassword() == null || adminProperties.getInitPassword().isBlank()) {
+            throw new IllegalStateException(
+                    "ADMIN_INIT_PASSWORD is required when creating the first admin account");
+        }
 
         SysRole superAdminRole = roleMapper.selectOne(new LambdaQueryWrapper<SysRole>()
                 .eq(SysRole::getRoleCode, SUPER_ADMIN_ROLE_CODE)

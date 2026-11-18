@@ -4,9 +4,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.mallagent.common.error.CommonErrorCode;
 import com.mallagent.common.exception.BusinessException;
+import com.mallagent.framework.security.JwtClaims;
 import com.mallagent.framework.security.JwtTokenDetails;
 import com.mallagent.framework.security.JwtTokenProvider;
 import com.mallagent.framework.security.TokenBlacklistService;
+import com.mallagent.framework.security.TokenVersionService;
 import com.mallagent.module.user.config.AuthProperties;
 import com.mallagent.module.user.dto.auth.LoginRequest;
 import com.mallagent.module.user.dto.auth.RefreshTokenRequest;
@@ -16,11 +18,11 @@ import com.mallagent.module.user.entity.SysRole;
 import com.mallagent.module.user.entity.SysUser;
 import com.mallagent.module.user.entity.SysUserRole;
 import com.mallagent.module.user.error.UserErrorCode;
+import com.mallagent.module.user.mapper.SysPermissionMapper;
 import com.mallagent.module.user.mapper.SysRoleMapper;
 import com.mallagent.module.user.mapper.SysUserMapper;
 import com.mallagent.module.user.mapper.SysUserRoleMapper;
 import com.mallagent.module.user.security.UserPrincipal;
-import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -37,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 注册、登录、刷新与登出。
@@ -51,11 +54,13 @@ public class AuthService {
 
     private final SysUserMapper userMapper;
     private final SysRoleMapper roleMapper;
+    private final SysPermissionMapper permissionMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationManager authenticationManager;
     private final JwtTokenProvider tokenProvider;
     private final TokenBlacklistService blacklistService;
+    private final TokenVersionService tokenVersionService;
     private final StringRedisTemplate redisTemplate;
     private final AuthProperties authProperties;
 
@@ -122,25 +127,19 @@ public class AuthService {
     }
 
     public TokenResponse refresh(RefreshTokenRequest request) {
-        Claims claims;
+        JwtClaims claims;
         try {
-            claims = tokenProvider.parse(request.refreshToken());
+            claims = tokenProvider.verify(request.refreshToken());
         } catch (JwtException | IllegalArgumentException ex) {
             throw new BusinessException(UserErrorCode.INVALID_REFRESH_TOKEN);
         }
 
-        if (!JwtTokenProvider.TYPE_REFRESH.equals(claims.get(JwtTokenProvider.CLAIM_TYPE, String.class))) {
+        if (!JwtTokenProvider.TYPE_REFRESH.equals(claims.tokenType())) {
             throw new BusinessException(UserErrorCode.INVALID_REFRESH_TOKEN);
         }
 
-        Long userId;
-        try {
-            userId = Long.valueOf(claims.getSubject());
-        } catch (NumberFormatException ex) {
-            throw new BusinessException(UserErrorCode.INVALID_REFRESH_TOKEN);
-        }
-
-        String jti = claims.getId();
+        Long userId = claims.userId();
+        String jti = claims.jti();
         // 轮换：旧 Refresh Token 只能使用一次。GETDEL 原子读取并删除，
         // 避免多实例/并发请求同时通过 GET 校验后重复换发新 Token。
         String storedUserId = redisTemplate.opsForValue().getAndDelete(REFRESH_KEY_PREFIX + jti);
@@ -154,8 +153,7 @@ public class AuthService {
         }
 
         int currentVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
-        Integer tokenVersion = claims.get(JwtTokenProvider.CLAIM_TOKEN_VERSION, Integer.class);
-        if (tokenVersion == null || tokenVersion != currentVersion) {
+        if (claims.tokenVersion() != currentVersion) {
             throw new BusinessException(UserErrorCode.INVALID_REFRESH_TOKEN);
         }
 
@@ -173,10 +171,10 @@ public class AuthService {
         }
 
         try {
-            Claims claims = tokenProvider.parse(refreshToken);
-            if (JwtTokenProvider.TYPE_REFRESH.equals(claims.get(JwtTokenProvider.CLAIM_TYPE, String.class))
-                    && String.valueOf(userId).equals(claims.getSubject())) {
-                redisTemplate.delete(REFRESH_KEY_PREFIX + claims.getId());
+            JwtClaims claims = tokenProvider.verify(refreshToken);
+            if (JwtTokenProvider.TYPE_REFRESH.equals(claims.tokenType())
+                    && userId.equals(claims.userId())) {
+                redisTemplate.delete(REFRESH_KEY_PREFIX + claims.jti());
             }
         } catch (JwtException | IllegalArgumentException ignored) {
             // 登出保持幂等：非法 Refresh Token 不影响 Access Token 撤销
@@ -186,15 +184,20 @@ public class AuthService {
     private TokenResponse issueTokens(Long userId, String username, int tokenVersion) {
         String accessJti = JwtTokenProvider.newJti();
         String refreshJti = JwtTokenProvider.newJti();
+        List<String> roles = roleMapper.selectRoleCodesByUserId(userId);
+        List<String> permissions = permissionMapper.selectPermissionCodesByUserId(userId);
 
-        String accessToken = tokenProvider.createAccessToken(userId, username, tokenVersion, accessJti);
-        String refreshToken = tokenProvider.createRefreshToken(userId, username, tokenVersion, refreshJti);
+        String accessToken = tokenProvider.createAccessToken(
+                userId, username, roles, permissions, tokenVersion, accessJti);
+        String refreshToken = tokenProvider.createRefreshToken(
+                userId, username, roles, permissions, tokenVersion, refreshJti);
 
         redisTemplate.opsForValue().set(
                 REFRESH_KEY_PREFIX + refreshJti,
                 String.valueOf(userId),
                 tokenProvider.getRefreshTokenTtl()
         );
+        tokenVersionService.cache(userId, tokenVersion);
 
         return new TokenResponse(
                 accessToken,

@@ -1,4 +1,4 @@
-package com.mallagent.integration;
+package com.mallagent.user.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.mallagent.module.user.entity.SysUser;
@@ -11,7 +11,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class RbacAdminIntegrationTest extends AbstractIntegrationTest {
+class RbacAdminIntegrationTest extends AbstractUserServiceIntegrationTest {
 
     @Test
     void adminCanAssignRolesResetPasswordAndDisableUser() throws Exception {

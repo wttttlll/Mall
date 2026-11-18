@@ -27,4 +27,11 @@ public interface SysUserRoleMapper extends BaseMapper<SysUserRole> {
             WHERE r.role_code = 'SUPER_ADMIN'
             """)
     long countEnabledSuperAdmins();
+
+    @Select("""
+            SELECT DISTINCT ur.user_id
+            FROM sys_user_role ur
+            WHERE ur.role_id = #{roleId}
+            """)
+    java.util.List<Long> selectUserIdsByRoleId(@Param("roleId") Long roleId);
 }

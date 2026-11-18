@@ -70,19 +70,8 @@ abstract class AbstractOrderIntegrationTest extends AbstractInventoryIntegration
         return new OrderProduct(spuId, skuId);
     }
 
-    protected Long createAddress(String token) throws Exception {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("receiverName", "张三");
-        body.put("receiverPhone", "13800138000");
-        body.put("province", "广东省");
-        body.put("city", "深圳市");
-        body.put("district", "南山区");
-        body.put("detailAddress", "科技园 1 号");
-        body.put("postalCode", "518000");
-        body.put("isDefault", true);
-        MvcResult result = postJson("/api/v1/users/me/addresses", body, token);
-        assertThat(result.getResponse().getStatus()).isEqualTo(201);
-        return body(result).path("data").path("id").asLong();
+    protected Long createAddress(String token) {
+        return com.mallagent.support.TestUsers.createAddress(token);
     }
 
     protected MvcResult addCartItem(String token, Long skuId, int quantity) throws Exception {
