@@ -1,13 +1,15 @@
 # MallAgent 系统架构设计
 
 > 适用范围：阶段 0–11 与微服务迁移 Phase 0–10。本文记录工程结构、模块边界、依赖规则、数据所有权和横切能力；具体业务设计见 `docs/modules/`，微服务迁移见 `docs/microservices/`。
-> 最后更新：2026-11-18（Phase 1 Maven 多模块化完成）。
+> 最后更新：2026-11-18（Phase 2 Gateway + Nacos 完成）。
 
 ## 1. 架构形态
 
-- 当前仍是**模块化单体**：一个 Spring Boot 进程、一个启动类、一个 MySQL 库、一个可执行 JAR。
-- Phase 1 已完成 Maven 多模块化；模块之间仍是进程内方法调用，不引入 RPC、注册中心、API 网关。
-- 同一数据库内的多表写操作使用本地事务；不引入分布式事务。
+- 当前是**带网关的模块化单体**：`Vue 3 → Nginx → mall-gateway → lb://mall-app`。
+- `mall-gateway` 是独立的 WebFlux 服务，负责路由、Trace、内部头清理和网关异常响应；不实现 JWT/RBAC。
+- `mall-app` 仍承载全部业务模块，使用一个 Spring Boot 进程、一个 MySQL 库；认证仍由 mall-app 完成。
+- `mall-gateway` 与 `mall-app` 注册到 Nacos 3.0.3；Nacos 同时承载少量非敏感远程配置。
+- 模块之间仍是进程内方法调用，不引入 Feign；同一数据库内的多表写操作使用本地事务。
 - 跨模块异步协作预留 RabbitMQ，接受最终一致，必须幂等与补偿；当前尚无生产/消费实现。
 - 数据库是业务事实来源；Redis 只做缓存/令牌存储。购物车状态直接查询 MySQL，不使用 Redis 缓存。
 
@@ -151,11 +153,12 @@ Redis Key 统一格式：`mallagent:{module}:{biz}:{id}`。缓存必须设置 TT
 
 ## 7. 部署形态
 
-- 本地：Docker Compose 提供 MySQL 8、Redis 7、RabbitMQ 3.13；Windows 脚本启动 Java JAR 和 Vite，保留 IDEA + `npm run dev` 方式。
-- Docker 完整部署：Compose 增加后端多阶段镜像（Maven 构建 + JRE 运行）和前端多阶段镜像（Node 构建 + Nginx 静态资源）；宿主机默认前端 `8088`、后端 `8081`，Nginx 将 `/api/` 反向代理到 `backend:8080`，SPA 路由回落到 `index.html`。
-- 后端：多 Maven 模块构建，只有 `mall-app` 生成可执行 JAR（`mall-app/target/mall-app-0.0.1-SNAPSHOT.jar`）；开发库与测试库隔离。
-- 前端：`frontend/` 下的 Vue 3 + Vite 应用，包含用户端与管理后台（`/admin/**`）。开发时 Vite `5173` 通过 `/api` 代理到后端 `8080`；生产构建输出 `frontend/dist`，由反向代理把 `/api` 转发到后端。
-- 生产演进：Phase 2 起按 `docs/microservices/migration-plan.md` 引入 Gateway/Nacos；当前仍是单体，不提前引入分布式通信。
+- 本地：Docker Compose 提供 MySQL 8、Redis 7、RabbitMQ 3.13、Nacos 3.0.3；Windows 脚本提供 Gateway 模式（`start-dev-gateway.ps1`）和单体兼容模式（`start-dev.ps1`）。
+- Docker 完整部署：Compose 包含 MySQL、Redis、RabbitMQ、Nacos、mall-app、mall-gateway、frontend；宿主机前端 `8088`、Gateway `18082/18083`；Nginx 将 `/api/` 反向代理到 `gateway:8080`，SPA 路由回落到 `index.html`。mall-app 不映射宿主端口。
+- 后端：多 Maven 模块构建，`mall-app` 和 `mall-gateway` 生成两个可执行 JAR（`mall-app/target/mall-app-0.0.1-SNAPSHOT.jar`、`mall-gateway/target/mall-gateway-0.0.1-SNAPSHOT.jar`）；开发库与测试库隔离。
+- Nacos：`mallagent-dev` namespace、`MALLAGENT` group；`mall-app`/`mall-gateway` 注册；`mallagent-common.yaml` 只承载非敏感配置。
+- 前端：`frontend/` 下的 Vue 3 + Vite 应用，包含用户端与管理后台（`/admin/**`）。开发时 Vite `5173` 通过 `/api` 代理到 Gateway `8080`；生产构建输出 `frontend/dist`，由 Nginx 把 `/api` 转发到 Gateway。
+- 生产演进：Phase 3 起按 `docs/microservices/migration-plan.md` 逐服务剥离；当前仍是单体业务，不提前引入 Feign/数据库拆分。
 
 ## 8. 演进原则
 

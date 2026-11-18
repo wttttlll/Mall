@@ -1,8 +1,8 @@
 # MallAgent
 
-MallAgent 是一个从零开发的 MVP 电商项目：Java 后端采用**模块化单体**架构（一个 Spring Boot 进程、一个启动类、一个 MySQL 库），前端使用 **Vue 3 + Vite**。后端已完成 **Phase 1 Maven 多模块化**：源码按 `mall-common`、`mall-api` 和 8 个业务模块拆分，最终仍由 `mall-app` 打成一个可执行 JAR；当前**没有**引入 Gateway、Nacos、Feign、数据库拆分或分布式事务。前端位于 `frontend/`。
+MallAgent 是一个从零开发的 MVP 电商项目：Java 后端采用**模块化单体**架构（一个 Spring Boot 业务进程、一个启动类、一个 MySQL 库），前端使用 **Vue 3 + Vite**。Phase 1 已完成 Maven 多模块化；Phase 2 已接入 **mall-gateway + Nacos 3.0.3**，当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-app`。业务仍全部由 `mall-app` 承载，**没有**引入 Feign、数据库拆分或分布式事务。前端位于 `frontend/`。
 
-当前进度：阶段 0–4 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 1 后端全量测试 168 个，0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。优惠券、复杂物流和部分售后未开始。
+当前进度：阶段 0–4 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 2 后端全量测试 177 个（原 168 + Gateway 9），0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。优惠券、复杂物流和部分售后未开始。
 
 > 交付定位：本项目达到**本地演示版 / 学习项目正式交付标准**，不是生产就绪系统。生产部署前必须替换演示密码和示例密钥、关闭不必要的 Swagger、配置 HTTPS、备份和监控。
 
@@ -12,7 +12,8 @@ MallAgent 是一个从零开发的 MVP 电商项目：Java 后端采用**模块�
 | --- | --- |
 | 语言 | Java 21 |
 | 框架 | Spring Boot 3.5 |
-| 构建 | Maven 多模块（`mall-app` 单 JAR） |
+| 构建 | Maven 多模块（`mall-app` + `mall-gateway` 两个可执行 JAR） |
+| 微服务基础设施 | Spring Cloud 2025.0.0、Spring Cloud Alibaba 2025.0.0.0、Spring Cloud Gateway、Nacos 3.0.3、LoadBalancer |
 | ORM | MyBatis-Plus |
 | 数据库 | MySQL 8 |
 | 缓存 | Redis |
@@ -49,48 +50,80 @@ MallAgent/
 ├── mall-payment/                   # 模拟支付与退款
 ├── mall-aftersale/                 # 整单售后、审核与退货退款
 ├── mall-content/                   # 商品收藏 + 商品评价
-├── mall-app/                       # 唯一启动器、安全/MyBatis/Redis/MQ 配置、Flyway、测试
+├── mall-gateway/                   # WebFlux Gateway：路由、Trace、内部头清理、网关异常
+├── mall-app/                       # 唯一业务启动器、安全/MyBatis/Redis/MQ 配置、Flyway、测试
 │   ├── src/main/java/com/mallagent/MallAgentApplication.java
 │   ├── src/main/resources/application.yml
 │   ├── src/main/resources/db/migration/   # Flyway V1–V16
 │   └── src/test/java/com/mallagent/       # 现有 168 个测试
-├── Dockerfile                      # 多模块后端多阶段镜像
-├── docker-compose.yml              # MySQL、Redis、RabbitMQ、后端、前端
-├── scripts/                        # Windows 一键启停、演示数据、Phase 基线脚本
+├── mall-gateway/src/test/java/     # 新增 9 个 Gateway 测试
+├── config/nacos/                   # Nacos 配置模板与幂等初始化脚本
+├── Dockerfile                      # mall-app 多阶段镜像
+├── Dockerfile.gateway              # mall-gateway 多阶段镜像
+├── docker-compose.yml              # MySQL、Redis、RabbitMQ、Nacos、mall-app、gateway、前端
+├── scripts/                        # Windows 一键启停、Nacos 初始化、演示数据、Phase 基线脚本
 ├── frontend/                       # Vue 3 + Vite 前端
-├── k8s/                            # Kubernetes 部署清单
+├── k8s/                            # Kubernetes 部署清单（尚未适配 Gateway/Nacos）
 └── docs/                           # 设计、数据库、API、测试与部署
 ```
 
-Phase 1 仍是**一个 Spring 上下文、一个数据库、一个可执行 JAR**。`mall-api-*` 是本地 Java 契约，不是 Feign；跨模块只通过契约接口和 DTO 交互，禁止引用其他模块的 Mapper/Entity/Service 实现。
+Phase 2 仍是**一个业务 Spring 上下文、一个数据库**；`mall-api-*` 是本地 Java 契约，不是 Feign。跨模块只通过契约接口和 DTO 交互，禁止引用其他模块的 Mapper/Entity/Service 实现。
 
 ## 环境要求
 
 - JDK 21
 - Maven 3.10+
 - Node.js 20+ 与 npm
-- Docker Desktop（本地 MySQL、Redis、RabbitMQ）
+- Docker Desktop（本地 MySQL、Redis、RabbitMQ、Nacos）
 
 ## 快速开始
 
 完整说明见 [`docs/deployment.md`](docs/deployment.md)。
 
-### Windows 本地开发（一键）
+### Windows 本地开发
+
+先准备 `.env`：
 
 ```powershell
 Copy-Item .env.example .env
-# 按需修改 .env；不要提交 .env
+# 修改 MySQL/RabbitMQ/JWT/管理员/Nacos 密码与 NACOS_AUTH_TOKEN
+# 不要提交 .env
+```
+
+#### 方式 A：Phase 2 Gateway 模式（推荐）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-dev-gateway.ps1
+```
+
+脚本会：
+
+- 启动 Docker 中的 MySQL/Redis/RabbitMQ/Nacos；
+- 执行可重复的 Nacos 管理员/Namespace/配置初始化；
+- 构建全部 Maven 模块；
+- 启动 `mall-app`（18080/18081）、`mall-gateway`（8080/18084）和 Vite（5173）。
+
+- 商城：`http://localhost:5173`
+- Gateway API：`http://localhost:8080/api/v1`
+- Gateway 健康：`http://localhost:18084/actuator/health`
+- mall-app 直连健康：`http://localhost:18080/api/v1/system/health`
+- Nacos 控制台：`http://localhost:8849`
+- 日志：`.run\gateway.log`、`.run\backend.log`、`.run\frontend.log`
+
+#### 方式 B：本地单体兼容模式（回滚/调试）
+
+```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\start-dev.ps1
 ```
 
-脚本会启动 Docker 中的 MySQL/Redis/RabbitMQ、构建并启动后端 JAR、安装缺失依赖并启动 Vite。端口被 MallAgent 自身占用时只提示已运行；被其他程序占用时直接报错，不会结束其他进程。
+该模式不启动 Gateway/Nacos，mall-app 直接在 `8080` 提供 API，前端仍通过 Vite `5173` 访问；用于原有测试、单体回滚和快速调试。
 
 - 商城：`http://localhost:5173`
 - 后端健康检查：`http://localhost:8080/api/v1/system/health`
 - Swagger：`http://localhost:8080/swagger-ui.html`
 - 日志：`.run\backend.log`、`.run\frontend.log`
 
-停止：
+停止（两种模式共用）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1
@@ -98,13 +131,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1 -StopInfrastructure
 ```
 
-仍然可以在 IDEA 中运行 `MallAgentApplication`，并在 `frontend` 目录执行 `npm run dev`；所需环境变量见 `docs/deployment.md`。
+仍然可以在 IDEA 中运行 `MallAgentApplication` / `MallGatewayApplication`，并在 `frontend` 目录执行 `npm run dev`；所需环境变量见 `docs/deployment.md`。
 
 ### Docker 完整部署
 
 ```powershell
 Copy-Item .env.example .env
-# 修改 MySQL/RabbitMQ 密码、JWT_SECRET、ADMIN_INIT_PASSWORD
+# 修改 MySQL/RabbitMQ/JWT/管理员/Nacos 密码与 NACOS_AUTH_TOKEN
 powershell -ExecutionPolicy Bypass -File .\scripts\start-docker.ps1
 ```
 
@@ -116,11 +149,13 @@ docker compose up -d --build --wait
 
 - 商城前端：`http://127.0.0.1:8088`
 - 管理后台：`http://127.0.0.1:8088/admin/products`
-- 后端（仅用于调试）：`http://127.0.0.1:8081/api/v1/system/health`
-- Swagger：`http://127.0.0.1:8081/swagger-ui.html`
-- 管理端口（仅本机）：`http://127.0.0.1:8082/actuator/health/readiness`
-- 前端 Nginx 将 `/api/` 反向代理到 Compose 内部后端 `backend:8080`。
-- MySQL 数据使用 `mallagent-mysql-data` 持久化卷；不要执行 `docker compose down -v`。
+- Gateway API（唯一业务入口）：`http://127.0.0.1:18082/api/v1`
+- Gateway 管理探针：`http://127.0.0.1:18083/actuator/health/readiness`
+- Nacos 控制台：`http://127.0.0.1:8849`
+- `mall-app` 不映射宿主机端口，只在 Compose 内部网络提供服务。
+- Swagger 不通过 Gateway 暴露；需要时使用本地单体兼容模式，或在 Compose 内部直接访问 `mall-app`。
+- 前端 Nginx 将 `/api/` 反向代理到 Compose 内部网关 `gateway:8080`。
+- MySQL 数据使用 `mallagent-mysql-data` 持久化卷；Nacos 数据使用 `mallagent-nacos-data`；不要执行 `docker compose down -v`。
 
 停止、日志和镜像站配置：
 
@@ -175,8 +210,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\load-demo-data.ps1 -Local
 
 | 环境变量 | 说明 |
 | --- | --- |
-| `SERVER_PORT` | 应用端口，默认 8080 |
-| `MANAGEMENT_PORT` | Actuator 管理端口，默认 8081；不通过前端 Nginx 暴露 |
+| `SERVER_PORT` / `MANAGEMENT_PORT` | mall-app 业务/管理端口；本地 Gateway 模式为 18080/18081，单体兼容模式为 8080/8081 |
+| `GATEWAY_PORT` / `GATEWAY_MANAGEMENT_PORT` | 本地 Gateway 端口，默认 8080/18084 |
 | `MYSQL_HOST` / `MYSQL_PORT` | MySQL 地址与端口 |
 | `MYSQL_DATABASE` | 数据库名 |
 | `MYSQL_USER` / `MYSQL_PASSWORD` | 数据库账号 |
@@ -184,13 +219,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\load-demo-data.ps1 -Local
 | `RABBITMQ_HOST` / `RABBITMQ_PORT` / `RABBITMQ_USER` / `RABBITMQ_PASSWORD` / `RABBITMQ_VHOST` | RabbitMQ 连接 |
 | `JWT_SECRET` | JWT 签名密钥；生产必须使用足够长的随机值 |
 | `ADMIN_INIT_PASSWORD` | 首次启动的管理员初始密码；已有 admin 不会重置 |
-| `DOCKER_BACKEND_PORT` | Docker 后端映射端口，默认 8081，避免与本地 8080 冲突 |
-| `DOCKER_MANAGEMENT_PORT` | Docker 管理端口映射，默认 8082，仅绑定 `127.0.0.1` |
+| `NACOS_IMAGE` | Nacos 3.0.3 镜像；Docker Hub 不可达时可配置镜像站 |
+| `NACOS_PORT` / `NACOS_GRPC_PORT` / `NACOS_CONSOLE_PORT` | Nacos server/gRPC/console 端口，默认 8848/9848/8849 |
+| `NACOS_NAMESPACE` / `NACOS_GROUP` | 命名空间与分组，默认 `mallagent-dev` / `MALLAGENT` |
+| `NACOS_USERNAME` / `NACOS_ADMIN_PASSWORD` | Nacos 客户端/管理员账号；密码仅通过 `.env`/Secret 注入 |
+| `NACOS_AUTH_TOKEN` / `NACOS_AUTH_IDENTITY_KEY` / `NACOS_AUTH_IDENTITY_VALUE` | Nacos 3 服务端认证配置；token 必须为至少 32 字节 Base64 |
+| `NACOS_FORCE_CONFIG_PUBLISH` | 是否覆盖已有 Nacos 配置，默认 false |
+| `DOCKER_BACKEND_PORT` | Docker Gateway 业务映射端口，默认 18082 |
+| `DOCKER_MANAGEMENT_PORT` | Docker Gateway 管理映射端口，默认 18083，仅绑定 `127.0.0.1` |
 | `FRONTEND_PORT` | Docker 前端映射端口，默认 8088，避免与本地 5173 冲突 |
-| `MAVEN_IMAGE` / `JRE_IMAGE` | 后端多阶段构建镜像，可替换为镜像站地址 |
+| `MAVEN_IMAGE` / `JRE_IMAGE` | 后端/Gateway 多阶段构建镜像，可替换为镜像站地址 |
 | `NODE_IMAGE` / `NGINX_IMAGE` | 前端多阶段构建镜像，可替换为镜像站地址 |
 
-数据库结构由 Flyway 在后端启动时自动执行 V1–V16。Docker MySQL 使用 `mallagent-mysql-data` 卷；管理员默认用户名为 `admin`，密码来自 `ADMIN_INIT_PASSWORD`，已有账号不会因重启重置。
+数据库结构由 Flyway 在 mall-app 启动时自动执行 V1–V16。Docker MySQL 使用 `mallagent-mysql-data` 卷；管理员默认用户名为 `admin`，密码来自 `ADMIN_INIT_PASSWORD`，已有账号不会因重启重置。
 
 订单超时配置位于 `application.yml` 的 `mallagent.order`：`timeout-minutes`（默认 30）、`timeout-scan-interval-ms`（默认 60000）和 `timeout-batch-size`（默认 100）。
 
@@ -198,11 +239,16 @@ powershell -ExecutionPolicy Bypass -File .\scripts\load-demo-data.ps1 -Local
 
 ### 健康探针与管理端口
 
-后端启用了 Spring Boot Actuator，业务端口与管理端口分离：
+Phase 2 后 Gateway 与 mall-app 均启用 Actuator：
 
 ```text
-业务端口：8080
-管理端口：8081（应用进程内；Docker 只映射到宿主机 127.0.0.1:8082）
+本地 Gateway 模式：
+  mall-gateway  8080 / 18084
+  mall-app      18080 / 18081
+
+Docker Compose：
+  gateway       18082 -> 8080 / 18083 -> 8081
+  mall-app      仅内部 8080 / 8081，不映射宿主机
 ```
 
 可用端点：
@@ -275,7 +321,7 @@ npm run build
 最近一次验收结果：
 
 ```text
-后端：Tests run: 168, Failures: 0, Errors: 0, Skipped: 0
+后端：Tests run: 177（mall-app 168 + mall-gateway 9），Failures: 0, Errors: 0, Skipped: 0
 前端：4 个测试文件、13 个 Vitest 测试通过
 前端：npm run build 成功
 Docker：5 个服务全部 healthy，Flyway V16
@@ -324,7 +370,10 @@ Docker：5 个服务全部 healthy，Flyway V16
 - 默认管理员密码和示例 JWT_SECRET 仅用于本地演示；生产必须替换，并建议关闭 Swagger。
 - Docker 发布端口默认只绑定 `127.0.0.1`；没有 HTTPS、域名、WAF、日志轮转和自动备份。
 - 浏览器 E2E 为独立 Headless Edge 手工执行脚本，尚未接入 CI。
-- 当前环境 Docker Hub 直连不稳定，重建镜像可能需要镜像站参数。
+- 当前环境 Docker Hub 直连不稳定，重建镜像可能需要镜像站参数；Nacos 镜像地址可通过 `NACOS_IMAGE` 配置。
+- Phase 2 Gateway 暂不实现 JWT/RBAC、限流、熔断和自动重试；认证仍由 mall-app 完成。
+- Kubernetes 清单尚未加入 Gateway/Nacos，Phase 2 只做了静态 dry-run，不能直接部署经过 Gateway 的链路。
+- Docker Compose 中 mall-app 不映射宿主端口；Swagger 需使用本地单体兼容模式或容器内访问。
 
 ### 后续扩展建议
 
@@ -349,6 +398,9 @@ Docker：5 个服务全部 healthy，Flyway V16
 - [`docs/modules/inventory.md`](docs/modules/inventory.md)：库存模块设计
 - [`docs/modules/order.md`](docs/modules/order.md)：订单模块设计
 - [`docs/modules/payment.md`](docs/modules/payment.md)：模拟支付模块设计
+- [`docs/microservices/phase1-report.md`](docs/microservices/phase1-report.md)：Phase 1 Maven 多模块化验收
+- [`docs/microservices/phase2-report.md`](docs/microservices/phase2-report.md)：Phase 2 Gateway/Nacos 验收
+- [`docs/microservices/migration-progress.md`](docs/microservices/migration-progress.md)：迁移阶段状态
 
 ## 约定
 

@@ -2,14 +2,17 @@
 
 本文覆盖 Windows 本地开发、Docker 完整部署、端口冲突处理、日志排查和浏览器验收。所有命令默认在项目根目录执行。
 
-## 1. 两种运行模式
+> **Phase 2 更新（2026-11-18）**：Docker 完整部署的 API 入口改为 `mall-gateway`（宿主机 `18082`，管理 `18083`）；`mall-app` 只在 Compose 内部网络提供 `8080/8081`，不再映射宿主端口；新增 Nacos（`8848/9848/8849`）。本地开发新增 Gateway 模式 `start-dev-gateway.ps1`；`start-dev.ps1` 保留为单体兼容模式。详细验收见 [`microservices/phase2-report.md`](microservices/phase2-report.md)。
 
-| 模式 | 后端 | 前端 | 数据库 / 中间件 | 适用场景 |
+## 1. 运行模式
+
+| 模式 | 业务入口 | 前端 | 数据库 / 中间件 | 适用场景 |
 | --- | --- | --- | --- | --- |
-| Windows 本地开发 | Java 进程 `localhost:8080` | Vite `localhost:5173` | Docker MySQL `3307`、Redis `6379`、RabbitMQ `5672` | 日常开发、IDEA 调试 |
-| Docker 完整部署 | `mallagent-backend`，宿主机 `8081` | Nginx + 静态资源，宿主机 `8088` | Compose 内部 `mysql:3306`、`redis:6379`、`rabbitmq:5672` | 演示、交付验收 |
+| 本地 Gateway 模式 | `mall-gateway localhost:8080` → `mall-app localhost:18080` | Vite `localhost:5173` | Docker MySQL `3307`、Redis `6379`、RabbitMQ `5672`、Nacos `8848` | Phase 2 本地开发 |
+| 本地单体兼容模式 | `mall-app localhost:8080` | Vite `localhost:5173` | Docker MySQL `3307`、Redis `6379`、RabbitMQ `5672` | 回滚、调试、单体测试 |
+| Docker 完整部署 | `mall-gateway 宿主机 18082/18083` → `mall-app` 内部 `8080` | Nginx + 静态资源，宿主机 `8088` | Compose 内部 `mysql:3306`、`redis:6379`、`rabbitmq:5672`、`nacos:8848` | 演示、交付验收 |
 
-Docker 完整部署故意不占用 `8080` 和 `5173`，因此可以和本地开发模式同时运行。浏览器访问 Docker 前端 `8088` 时，Nginx 自动把 `/api/` 转发到 Compose 内部后端。
+Docker 完整部署故意不占用 `8080` 和 `5173`，因此可以和本地开发模式同时运行。浏览器访问 Docker 前端 `8088` 时，Nginx 自动把 `/api/` 转发到 Compose 内部网关 `gateway:8080`。
 
 ## 2. 环境要求
 
@@ -142,11 +145,10 @@ docker compose up -d --build --wait
 
 - 商城：`http://127.0.0.1:8088`
 - 管理后台：`http://127.0.0.1:8088/admin/products`
-- 后端健康检查：`http://127.0.0.1:8081/api/v1/system/health`
-- 管理端口探针：`http://127.0.0.1:8082/actuator/health/liveness`
-- 管理端口 readiness：`http://127.0.0.1:8082/actuator/health/readiness`
-- Prometheus 指标：`http://127.0.0.1:8082/actuator/prometheus`
-- Swagger：`http://127.0.0.1:8081/swagger-ui.html`
+- Gateway API：`http://127.0.0.1:18082/api/v1`
+- Gateway 健康/管理：`http://127.0.0.1:18083/actuator/health/readiness`
+- Nacos 控制台：`http://127.0.0.1:8849`
+- `mall-app` 不映射宿主机端口；需要 Swagger 时使用本地单体兼容模式或容器内访问。
 
 所有 Compose 发布端口默认只绑定 `127.0.0.1`，避免数据库、Redis、RabbitMQ 管理页、Actuator 和后端 Swagger 暴露到局域网。需要局域网访问时，明确修改 `docker-compose.yml` 的端口绑定，并同时收紧防火墙和密码策略。
 
@@ -187,7 +189,7 @@ Actuator 只暴露 `health,info,prometheus`；环境信息、Bean 列表等敏�
 Nginx 配置位于 `frontend/nginx.conf`：
 
 - SPA 路由全部回落到 `index.html`，刷新 `/admin/after-sales` 等深链接不会 404。
-- `/api/` 反向代理到 Compose 内部 `backend:8080`。
+- `/api/` 反向代理到 Compose 内部 `gateway:8080`。
 
 ### 4.3 停止、重启和日志
 
@@ -266,11 +268,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\load-demo-data.ps1 -Local
 
 | 端口 | 用途 |
 | --- | --- |
-| 8080 | Windows 本地后端 |
+| 8080 | 本地 Gateway 模式 Gateway；本地单体模式 mall-app |
+| 18080 / 18081 | 本地 Gateway 模式 mall-app 业务/管理 |
+| 18084 | 本地 Gateway 管理 |
 | 5173 | Windows 本地 Vite |
-| 8081 | Docker 后端映射到宿主机 |
-| 8082 | Docker Actuator 管理端口映射到宿主机 |
+| 18082 / 18083 | Docker Gateway 业务/管理映射到宿主机 |
 | 8088 | Docker 前端 Nginx 映射到宿主机 |
+| 8848 / 9848 / 8849 | Nacos server / gRPC / console |
 | 3307 | Docker MySQL 映射到宿主机 |
 | 6379 | Redis |
 | 5672 / 15672 | RabbitMQ / 管理页面 |

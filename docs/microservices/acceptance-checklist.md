@@ -141,40 +141,46 @@ node scripts/baseline/compare-openapi.mjs scripts/baseline/openapi-before-phase1
 
 ## 3. Phase 2：网关 + Nacos（单体在后）
 
-### 3.1 基础设施
+### 3.1 基础设施（2026-11-18 实测）
 
-- [ ] Nacos 3.0.3 启动，控制台可登录。
-- [ ] 网关注册到 Nacos；单体注册为 `mall-monolith`。
-- [ ] 网关健康检查通过。
-- [ ] 网关只暴露 `/api/v1/**`；`/internal/**`、`/actuator/**` 被拒绝。
+- [x] Nacos 3.0.3 启动，控制台可登录（8849）。
+- [x] mall-gateway 注册 `mall-gateway`；单体注册 `mall-app`。
+- [x] 网关健康检查通过（18084/18083）。
+- [x] 网关只路由 `/api/v1/**`；`/internal/**`、`/actuator/**`、`/v3/api-docs` 返回 404。
+- [x] Nacos 管理员/Namespace/配置初始化可重复执行，不重置已有密码/配置。
+- [x] Nacos 停止时已有实例缓存继续服务；恢复后重新注册。
 
 ### 3.2 路由与兼容
 
-- [ ] 所有现有 API 经网关可达。
-- [ ] 前端 Nginx/Vite 指向网关，页面无改动。
-- [ ] `/api/v1/system/health` 正常。
-- [ ] 401/403 响应结构与基线一致。
-- [ ] CORS 行为与基线一致。
+- [x] 所有现有 API 经网关可达；66 路径 OpenAPI 零差异。
+- [x] 前端 Nginx/Vite 指向网关，页面无改动。
+- [x] `/api/v1/system/health` 经网关正常。
+- [x] 401/403 响应结构与基线一致。
+- [x] CORS 保持同源，未重复添加响应头。
 
-### 3.3 Trace
+### 3.3 Trace 与安全
 
-- [ ] 网关生成/透传 `X-Trace-Id`。
-- [ ] 单体日志中的 traceId 与响应头一致。
-- [ ] 响应体 `traceId` 非空。
+- [x] 网关生成/透传 `X-Trace-Id`；非法值替换为 32 位 hex。
+- [x] mall-app 日志中的 traceId 与响应头/响应体一致。
+- [x] 无 Token 访问管理接口 401；普通用户 + 伪造权限头 403。
+- [x] 客户端伪造的 `X-User-*`/`X-Permissions` 被清理。
+- [x] 无实例 503、超时 504、无路由 404，均为统一 JSON。
+- [x] 未配置业务写请求自动重试。
 
 ### 3.4 命令
 
 ```bash
-curl -fsS http://localhost:8080/api/v1/system/health
-curl -i http://localhost:8080/api/v1/orders   # 未登录应 401
-curl -i http://localhost:8080/internal/foo    # 应 404/403，不能转发
+curl -fsS http://localhost:18082/api/v1/products
+curl -i http://localhost:18082/api/v1/orders   # 未登录应 401
+curl -i http://localhost:18082/internal/foo    # 应 404
+curl -i http://localhost:18082/actuator/health # 应 404
 docker compose logs gateway | grep -i trace
 ```
 
 ### 3.5 风险/回滚
 
-- 风险：Nacos 鉴权/端口冲突、路由顺序、CORS。
-- 回滚：前端指回单体；移除网关入口；无数据变更。
+- 风险：Nacos 鉴权/端口冲突、路由顺序、CORS、K8s 未适配。
+- 回滚：Nginx 上游改回 mall-app，移除 gateway/Nacos；无数据变更；`start-dev.ps1` 可直接运行单体兼容模式。
 
 ---
 

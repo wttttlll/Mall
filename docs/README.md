@@ -24,7 +24,7 @@
 | [`requirements.md`](requirements.md) | 需求规格：角色、功能范围、非功能需求、非目标 | ✅ 已建档 | 范围变化时 |
 | [`learning-roadmap.md`](learning-roadmap.md) | 六条技术主线、阶段学习产出、自测问题 | ✅ 已建档 | 每阶段完成后补充 |
 | [`product-module.md`](product-module.md) | 阶段 2 商品模块设计：数据模型、状态机、缓存、API | ✅ 已维护 | 模块变更时 |
-| [`architecture.md`](architecture.md) | 多 Maven 模块、模块边界、依赖规则、分层职责、横切能力、部署形态 | ✅ 已维护（2026-11-18） | 架构变化时 |
+| [`architecture.md`](architecture.md) | 多 Maven 模块、Gateway/Nacos 运行形态、模块边界、依赖规则、部署形态 | ✅ 已维护（2026-11-18） | 架构变化时 |
 | [`database.md`](database.md) | 表清单、索引与唯一约束、审计字段约定 | ✅ 已维护 | 每阶段增量 |
 | [`api-design.md`](api-design.md) | 路径与命名规约、错误码清单、分页、幂等头、鉴权约定 | ✅ 已维护 | 每阶段增量 |
 | [`test-plan.md`](test-plan.md) | 测试分层、并发与幂等用例、验收命令 | ✅ 已维护 | 每阶段增量 |
@@ -43,7 +43,7 @@
 
 ## 3. 微服务改造文档
 
-> 状态：Phase 0（基线、版本烟测、文档）与 Phase 1（Maven 多模块化）已于 2026-11-18 完成。当前仍是一个 Spring Boot 进程、一个数据库、一个 `mall-app` 可执行 JAR；Phase 2 待技术负责人确认后开始。
+> 状态：Phase 0（基线、版本烟测）、Phase 1（Maven 多模块化）与 Phase 2（Gateway + Nacos）已于 2026-11-18 完成。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-app`；业务仍全部由 `mall-app` 承载，使用原 MySQL/Redis/RabbitMQ；Phase 3 待技术负责人确认后开始。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -57,6 +57,7 @@
 | [`microservices/architecture-decisions.md`](microservices/architecture-decisions.md) | 已确认的 ADR：服务划分、RS256/权限版本、数据库、一致性、版本矩阵 |
 | [`microservices/baseline-report.md`](microservices/baseline-report.md) | Phase 0 真实环境、测试、运行与依赖烟测结果 |
 | [`microservices/phase1-report.md`](microservices/phase1-report.md) | Phase 1 多模块化结果、模块依赖、API/测试/部署验收与回滚 |
+| [`microservices/phase2-report.md`](microservices/phase2-report.md) | Phase 2 Gateway/Nacos 部署、路由、Trace、安全边界、测试与故障恢复 |
 | [`microservices/migration-progress.md`](microservices/migration-progress.md) | Phase 0–10 状态、验收证据、提交与遗留问题 |
 
 ## 4. 每阶段文档门禁

@@ -542,6 +542,11 @@ spring:
 - 本地单机模式可使用嵌入式存储；K8s 生产建议外置 MySQL。
 - 客户端 3.0.3 与服务端 3.0.3 保持同一大版本。
 - Compose 中 console 端口映射到宿主 8849（容器 8080），避免与网关 8080 冲突；server 8848、gRPC 9848 正常映射。
+- Phase 2 实际使用：镜像 `${NACOS_IMAGE:-nacos/nacos-server:v3.0.3}`（可配置镜像站）、`mallagent-dev` namespace、`MALLAGENT` group、`mallagent-common.yaml` Data ID；数据/日志使用命名卷持久化。
+- 管理员/Namespace/配置初始化由 `config/nacos/init-nacos.sh` 完成，可重复执行；已有管理员密码不被重置，已有配置默认不覆盖。
+- 本地 Docker Hub 不可达时只替换 `NACOS_IMAGE`，不改变版本。
+- Gateway 的 Nacos Config starter 会默认带入 Druid，已显式排除；Gateway 不得出现 JDBC/连接池依赖。
+- Phase 2 Gateway 只做路由/Trace/边界清理，不做 JWT 认证；认证仍由 mall-app 完成。
 
 ---
 

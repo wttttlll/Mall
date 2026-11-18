@@ -381,6 +381,25 @@ Client -> Gateway
 
 ---
 
+## 9.1 Phase 2 实施记录（2026-11-18）
+
+| 决策 | 实施 |
+| --- | --- |
+| Gateway 配置键 | 使用 `spring.cloud.gateway.server.webflux.routes` |
+| Gateway 依赖边界 | 排除 Nacos Config starter 默认带入的 Druid；无 Servlet/JDBC/MyBatis/MySQL/Flyway |
+| Nacos 部署 | 3.0.3 standalone；`mallagent-dev` namespace、`MALLAGENT` group；数据/日志卷持久化 |
+| Nacos 认证 | 管理员/客户端密码与 auth token 全部通过 `.env`/Secret；初始化脚本幂等 |
+| Nacos 配置 | `mallagent-common.yaml` 只放 `mallagent.config.demo`；`optional:` 启动；`refreshEnabled=true` |
+| 服务注册 | `mall-app`、`mall-gateway`；Gateway 路由 `lb://mall-app` |
+| 运行端口 | Gateway 18082/18083；mall-app Compose 内部 8080/8081；Nacos 8848/9848/8849 |
+| 认证边界 | Phase 2 Gateway 不认证；mall-app 继续 JWT/RBAC；Gateway 只清理伪造内部头 |
+| Trace | Gateway 校验/生成 `X-Trace-Id`；downstream MDC 关联；响应头去重 |
+| 异常 | 404/503/504/413 统一 JSON；不配置自动重试 |
+| 本地模式 | `start-dev-gateway.ps1` 为 Phase 2 模式；`start-dev.ps1` 保留单体兼容模式 |
+| K8s | 仅静态 dry-run；未加入 Gateway/Nacos，不能标记部署通过 |
+
+---
+
 ## 10. 决策后果与待办
 
 | 后果 | 应对 |

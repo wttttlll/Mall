@@ -212,6 +212,8 @@ Phase 0 基线
 
 ## 3. Phase 2：网关 + Nacos（单体在后）
 
+> **已完成 2026-11-18**，实际结果见 [`phase2-report.md`](phase2-report.md)、[`migration-progress.md`](migration-progress.md)。以下保留原计划作为验收基线。
+
 ### 3.1 目标
 
 - 引入 `mall-gateway` 和 Nacos。
@@ -268,6 +270,8 @@ Phase 0 基线
 ---
 
 ## 4. Phase 3：拆分 product
+
+> **顺序待确认**：Phase 2 的 Gateway 暂不认证，认证仍在 mall-app。若先拆 product，product 服务需要独立处理 JWT/RBAC，但不能跨库读用户表。建议将 user/auth 提前到 Phase 3、product 顺延到 Phase 4；或明确 product 服务的认证方案后再执行。详见 `phase2-report.md` 第 17 节。
 
 ### 4.1 目标
 

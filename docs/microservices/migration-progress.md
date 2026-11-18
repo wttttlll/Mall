@@ -5,6 +5,7 @@
 > 迁移前基线 tag：`pre-microservices-2026-11-18`
 > Phase 0 完成 tag：`phase0-complete-2026-11-18`
 > Phase 1 完成 tag：`phase1-complete-2026-11-18`
+> Phase 2 完成 tag：`phase2-complete-2026-11-18`
 > 规则：每个阶段通过验收后才能进入下一阶段；测试与压测结果必须真实，禁止编造。
 
 ---
@@ -15,7 +16,7 @@
 | --- | --- | --- | --- | --- |
 | Phase 0 | 基线、版本烟测、文档 | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 2 节 |
 | Phase 1 | 多 Maven 模块化，仍单 JAR | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 3 节 |
-| Phase 2 | Gateway + Nacos，单体在后 | ⬜ 未开始 | - | - |
+| Phase 2 | Gateway + Nacos，单体在后 | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 4 节 |
 | Phase 3 | 拆分 product | ⬜ 未开始 | - | - |
 | Phase 4 | 拆分 user/auth（RS256 + Redis 版本） | ⬜ 未开始 | - | - |
 | Phase 5 | 拆分 inventory + Saga | ⬜ 未开始 | - | - |
@@ -160,9 +161,68 @@
 
 ---
 
-## 4. 变更记录
+## 4. Phase 2 记录（2026-11-18）
+
+### 4.1 目标与范围
+
+- 新增独立 `mall-gateway`（WebFlux），接入 Nacos 3.0.3 注册/配置中心。
+- `mall-app` 注册 Nacos；前端 Nginx 改为 Gateway 上游。
+- 未拆分业务服务、未引入 Feign、未拆库、未引入 Saga/TCC/Outbox、未改认证/RBAC 语义。
+
+### 4.2 完成项
+
+| 项 | 结果 |
+| --- | --- |
+| `mall-gateway` 独立可执行 JAR | ✅ |
+| Gateway 依赖边界 | ✅ 无 Servlet MVC/JDBC/MyBatis/MySQL/Flyway/Druid |
+| Nacos 3.0.3 部署/认证/持久化 | ✅ |
+| Nacos 管理员/Namespace/配置初始化幂等 | ✅ |
+| mall-app 注册/注销 | ✅ |
+| mall-gateway 注册/注销 | ✅ |
+| `lb://mall-app` 路由 | ✅ |
+| Nacos 配置读取/刷新 | ✅ `from-nacos` → `refreshed-value` → 恢复 |
+| Trace 关联 | ✅ Gateway 与 mall-app 同一 traceId |
+| 伪造内部头 | ✅ 无 Token 401；普通用户 + 伪造权限 403 |
+| 无实例/超时/无路由 | ✅ 503/504/404 JSON |
+| mall-app 重启恢复 | ✅ |
+| Gateway 重启恢复 | ✅ |
+| Nacos 停止时已有实例 | ✅ 缓存继续服务 |
+| 后端测试 | 177（mall-app 168 + gateway 9），0 失败/错误/跳过 |
+| 前端测试/构建 | 13/13；构建成功 |
+| OpenAPI | 66 路径零差异 |
+| 经 Gateway 完整 E2E | ✅ 商品→下单→支付→发货→收货→评价→售后→取消→超时 |
+| Docker Compose | 8 个运行组件全部 healthy |
+| K8s | 仅静态 dry-run；未适配 Gateway/Nacos，未部署 |
+
+### 4.3 提交
+
+| 提交 | 内容 |
+| --- | --- |
+| `b1d271e` | 新增 mall-gateway 模块、路由、Trace、异常处理、9 个测试 |
+| `2d47073` | Nacos 接入、配置中心、Compose、Dockerfile.gateway、Nginx、脚本 |
+| `<phase2-docs-commit>` | Phase 2 报告与文档（提交后回填） |
+
+### 4.4 已知问题
+
+| 问题 | 处理 |
+| --- | --- |
+| Gateway 暂不认证 | Phase 2 范围内由 mall-app 继续认证；后续认证阶段迁移 |
+| K8s 未加入 Gateway/Nacos | 后续部署阶段补齐，当前只做静态检查 |
+| Gateway 无限流/熔断 | 后续治理阶段 |
+| Nacos 镜像依赖镜像站 | `NACOS_IMAGE` 可配置 |
+| Compose backend 无宿主端口 | 使用 Gateway 或本地单体兼容模式 |
+
+### 4.5 回滚
+
+- 回到 `phase1-complete-2026-11-18` 或 `f575edd`。
+- 无数据库/API 变更；仅回滚部署时可将 Nginx 上游改回 `backend:8080`，并使用 `start-dev.ps1` 单体兼容模式。
+
+---
+
+## 5. 变更记录
 
 | 日期 | 阶段 | 变更 |
 | --- | --- | --- |
 | 2026-11-18 | Phase 0 | 建立迁移分支/tag；完成基线与版本烟测；更新 CLAUDE.md；新增架构决策/基线报告/进度文档 |
 | 2026-11-18 | Phase 1 | 完成 Maven 多模块化；提取 common/api/8 业务模块；168 测试、OpenAPI、E2E、Docker Compose 验收通过 |
+| 2026-11-18 | Phase 2 | 完成 Gateway + Nacos 3.0.3；177 测试、OpenAPI、经 Gateway E2E、故障恢复、Docker Compose 验收通过 |

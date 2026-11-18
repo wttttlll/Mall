@@ -55,7 +55,8 @@ MallAgent 是从零开发的 Java 电商后端。迁移前为模块化单体（�
 ### 3.1 架构形态
 
 - **目标形态**：Spring Cloud 微服务。8 个运行时服务：`mall-gateway`、`mall-user`、`mall-product`、`mall-inventory`、`mall-trade`（购物车 + 订单）、`mall-payment`、`mall-aftersale`、`mall-content`（收藏 + 评价）。
-- **迁移期形态**：Phase 0–2 仍保留单 JAR 单体；Phase 3 起按 `docs/microservices/migration-plan.md` 逐服务剥离，`mall-app` 作为过渡聚合器，全部拆分完成后删除。
+- **当前形态（Phase 2 完成）**：`Vue 3 → Nginx → mall-gateway → lb://mall-app`；`mall-app` 仍承载全部业务，使用原 MySQL/Redis/RabbitMQ/Flyway。Gateway 只做路由、Trace、内部头清理和异常响应，不实现 JWT/RBAC；认证仍由 mall-app 完成。
+- **迁移期形态**：Phase 3 起按 `docs/microservices/migration-plan.md` 逐服务剥离，`mall-app` 作为过渡聚合器，全部拆分完成后删除。
 - 服务内部使用本地数据库事务保证强一致；服务之间使用 Saga/TCC + 幂等 + 补偿 + 对账，接受最终一致；不引入 XA/Seata。
 - 跨服务异步协作使用 RabbitMQ + 事务性 Outbox；禁止在本地事务内直接发送 MQ 或调用 HTTP。
 - 不允许因为“微服务”而共享数据库、共享业务实现或把公共模块变成业务模块。
@@ -334,13 +335,13 @@ com.mallagent.<module>
 
 ### 12.0 微服务迁移阶段（2026-11-18 起）
 
-- 当前状态：**Phase 0 与 Phase 1（Maven 多模块化，仍单 JAR）已完成 2026-11-18**。Phase 1 只做工程结构、API 契约和模块边界迁移，未引入 Gateway/Nacos/Feign/数据库拆分/分布式事务。Phase 2 待技术负责人确认后开始。
+- 当前状态：**Phase 0、Phase 1（Maven 多模块化）与 Phase 2（Gateway + Nacos）已完成 2026-11-18**。Phase 2 只接入 Gateway/Nacos，未拆分业务服务、未引入 Feign、未拆分数据库、未引入分布式事务，也未提前实现 RS256/token_version。Phase 3 待技术负责人确认后开始。
 - 最终服务划分、JWT 方案、数据库方案、一致性方案和迁移节奏见：
   - `docs/microservices/architecture-decisions.md`
   - `docs/microservices/migration-progress.md`
   - `docs/microservices/migration-plan.md`
   - `docs/microservices/target-architecture.md`
-- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1 已通过，Phase 2 未开始。
+- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1/2 已通过，Phase 3 未开始。
 - 迁移期间，本文件第 3.2 节的“迁移前单模块结构”仅作为历史基线；实际工程结构以 `target-architecture.md` 为准。
 - 迁移期间不增加优惠券、秒杀、Elasticsearch、AI Agent 等新业务功能。
 

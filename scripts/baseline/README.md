@@ -1,7 +1,29 @@
-# Phase 0 / Phase 1 基线证据
+# Phase 0 / Phase 1 / Phase 2 基线证据
 
 > 本目录只保留可复现说明；原始日志（`*.log`）和 PID 文件被 `.gitignore` 忽略，不提交。
 > 执行日期：2026-11-18；分支：`feature/microservices`；迁移前 tag：`pre-microservices-2026-11-18`。
+
+## Phase 2 可执行检查
+
+| 脚本 | 用途 |
+| --- | --- |
+| `check-gateway-boundaries.ps1` | 检查 Gateway 不含 Servlet/JDBC/MyBatis/MySQL/Flyway/Druid |
+| `openapi-after-phase2.json` | Phase 2 mall-app OpenAPI（66 路径） |
+| `../nacos/init-nacos.ps1` | Nacos 管理员/Namespace/配置初始化 |
+| `../start-dev-gateway.ps1` | 本地 Gateway + mall-app + Vite |
+| `../start-dev.ps1` | 本地单体兼容模式 |
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/baseline/check-gateway-boundaries.ps1
+powershell -ExecutionPolicy Bypass -File scripts/nacos/init-nacos.ps1
+node scripts/baseline/compare-openapi.mjs scripts/baseline/openapi-before-phase1.json scripts/baseline/openapi-after-phase2.json
+```
+
+Phase 2 E2E 复用 Phase 1 脚本，通过 `E2E_BASE` 指向 Gateway：
+
+```bash
+E2E_BASE=http://127.0.0.1:8080 E2E_ADMIN_PASSWORD=<local-admin-password> node scripts/baseline/phase1-e2e.mjs
+```
 
 ## Phase 1 可执行检查
 
