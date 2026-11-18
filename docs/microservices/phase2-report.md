@@ -408,6 +408,7 @@ E2E 脚本：`scripts/baseline/phase1-e2e.mjs`、`phase1-timeout-e2e.mjs`，通�
 | 下游超时 | `docker pause backend` | 504 `10503`，约 10s；unpause 后 200 |
 | Nacos 停止 | `docker compose stop nacos` | 已有实例缓存继续服务，Gateway 200 |
 | Nacos 恢复 | `docker compose up -d nacos` | 重新注册，Gateway 200 |
+| Nacos 完全不可达 + 单体模式 | `NACOS_ADDR=127.0.0.1:19999`、discovery/config 关闭 | mall-app 约 23s 启动，配置探针为 `local-default`，健康检查 200 |
 | 非法 trace | `bad value!` | 替换为 32 位 hex |
 | 伪造内部头 | 无 Token / 普通用户 Token | 401 / 403 |
 | 无路由 | `/api/v2/nope` | 404 `10003` |
