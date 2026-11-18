@@ -425,7 +425,7 @@ docker compose up -d --build --wait
 | `d97aeda` | 提取 `mall-user`、`mall-product` |
 | `414c66f` | 提取 `mall-inventory`、`mall-trade` |
 | `6baf937` | 提取 `mall-payment`、`mall-aftersale`、`mall-content` |
-| `<phase1-docs-commit>` | Docker/脚本/文档/Phase 1 报告 |
+| `c581c00` | Docker/脚本/文档/Phase 1 报告 |
 
 ### 12.2 标签
 

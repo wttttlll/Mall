@@ -127,7 +127,7 @@
 | `d97aeda` | 提取 `mall-user`、`mall-product` |
 | `414c66f` | 提取 `mall-inventory`、`mall-trade` |
 | `6baf937` | 提取 `mall-payment`、`mall-aftersale`、`mall-content` |
-| `<phase1-docs-commit>` | Phase 1 报告、Docker/脚本/文档更新（提交后回填） |
+| `c581c00` | Phase 1 报告、Docker/脚本/文档更新 |
 
 ### 3.4 证据
 
