@@ -19,6 +19,7 @@
     <description>MallAgent e-commerce backend</description>
 
     <modules>
+        <module>mall-common</module>
         <module>mall-app</module>
     </modules>
 
