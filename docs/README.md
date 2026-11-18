@@ -41,7 +41,21 @@
 
 状态说明：✅ 已有并维护；📝 已确定但未编写；⏳ 待对应阶段产出。
 
-## 3. 每阶段文档门禁
+## 3. 微服务改造文档
+
+> 状态：设计阶段（2026-11-18），尚未开始实施。以下文档只做分析与方案，不改变当前单体代码。
+
+| 文档 | 内容 |
+| --- | --- |
+| [`microservices/current-architecture-analysis.md`](microservices/current-architecture-analysis.md) | 现有架构、模块职责、跨模块调用、事务/Redis/MQ/认证/测试现状 |
+| [`microservices/module-dependency-analysis.md`](microservices/module-dependency-analysis.md) | 模块依赖矩阵、API 契约目录、服务边界评估与调整建议 |
+| [`microservices/target-architecture.md`](microservices/target-architecture.md) | 目标服务划分、版本矩阵、网关/Nacos/安全/部署设计 |
+| [`microservices/database-split-design.md`](microservices/database-split-design.md) | 7 schema/26 表拆分、Flyway 重组、数据迁移与回滚 |
+| [`microservices/distributed-consistency-design.md`](microservices/distributed-consistency-design.md) | 下单/支付/取消/售后 Saga/TCC、幂等、Outbox、对账 |
+| [`microservices/migration-plan.md`](microservices/migration-plan.md) | Phase 0–10 分阶段迁移、文件范围、验证、风险与回滚 |
+| [`microservices/acceptance-checklist.md`](microservices/acceptance-checklist.md) | 全局门禁、每阶段验收命令与通过标准、最终签字 |
+
+## 4. 每阶段文档门禁
 
 阶段验收时，除 `development-plan.md` 第 4 节的功能验收项外，还必须逐项确认：
 
@@ -53,7 +67,7 @@
 - [ ] `learning-roadmap.md` 已补充本阶段的自测问题与实际收获
 - [ ] 本索引的状态列已更新
 
-## 4. 编写约定
+## 5. 编写约定
 
 - 全部使用 Markdown，中文书写，文件名为小写英文短横线或下划线连接。
 - 每份文档开头注明适用范围与对应阶段；设计变更时同步修改“最后更新”说明。

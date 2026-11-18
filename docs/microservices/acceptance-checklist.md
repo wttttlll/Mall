@@ -1,0 +1,563 @@
+# 微服务迁移验收标准
+
+> 适用范围：每个迁移阶段的验收门禁与最终验收。
+> 使用方式：阶段负责人逐项勾选，附命令输出/截图/日志；未通过不得进入下一阶段。
+> 原则：不以“能启动”代替“业务正确”；不以“测试数量”代替“关键分支覆盖”；不删除测试、不降低断言。
+
+---
+
+## 0. 全局门禁（每个阶段都必须满足）
+
+### 0.1 构建与测试
+
+- [ ] `mvn clean verify` 成功，0 失败、0 错误、0 跳过。
+- [ ] 测试数量不少于上一阶段基线；删除/合并测试必须附等价映射说明。
+- [ ] 前端 `npm test`、`npm run build` 成功。
+- [ ] 新增/修改的跨服务逻辑有单元测试或集成测试。
+- [ ] 并发/幂等场景有真实执行记录，不是“理论上支持”。
+
+### 0.2 API 兼容
+
+- [ ] 公开路径、HTTP 方法、请求参数、响应结构、分页字段、错误码与基线一致。
+- [ ] OpenAPI diff 为空（或差异已评审并确认兼容）。
+- [ ] `Result<T>` 的 `code/message/data/traceId/timestamp` 不变。
+- [ ] HTTP 状态码语义不变（400/401/403/404/409/500）。
+- [ ] 前端无需修改即可访问所有页面（除非阶段明确说明）。
+
+### 0.3 数据边界
+
+- [ ] 服务只连接自己的 schema。
+- [ ] 数据库账号只授权本 schema；用错误账号验证被拒绝。
+- [ ] 无跨 schema JOIN、无共享 Mapper/Entity/Service。
+- [ ] 唯一索引、CHECK、生成列、索引与拆分前一致。
+- [ ] 数据迁移校验通过（行数、MAX(id)、汇总、约束）。
+
+### 0.4 安全
+
+- [ ] 公开接口白名单与基线一致。
+- [ ] 未登录访问受保护接口返回 401；无权限返回 403。
+- [ ] 普通用户不能访问管理端接口。
+- [ ] 网关删除客户端伪造的 `X-User-*`/`X-Permissions` 头。
+- [ ] `/internal/**` 不能从网关外部访问。
+- [ ] 内部调用带 `X-Internal-Token`；错误令牌返回 401/403。
+- [ ] 日志不输出 Token、密码、完整手机号、完整地址。
+
+### 0.5 可观测性
+
+- [ ] 网关生成 `X-Trace-Id`，下游日志包含同一 traceId。
+- [ ] 每个服务 readiness/liveness 可访问；管理端口不通过网关暴露。
+- [ ] Prometheus 指标可抓取。
+- [ ] 关键错误日志包含业务单号/用户 ID（脱敏）。
+
+### 0.6 回滚
+
+- [ ] 本阶段回滚步骤已文档化。
+- [ ] 回滚演练至少执行一次（或说明无法演练的原因）。
+- [ ] 旧库/旧镜像/备份在观察期内可用。
+
+---
+
+## 1. Phase 0：基线与版本烟测
+
+### 1.1 交付物
+
+- [ ] `docs/microservices/` 七份文档。
+- [ ] `scripts/baseline/openapi-before.json`。
+- [ ] 后端测试日志、前端测试日志、Docker 健康状态。
+- [ ] 版本烟测报告（Boot/Cloud/SCA/Nacos 组合）。
+
+### 1.2 验收命令
+
+```bash
+# 基线测试（按实际环境变量）
+docker compose up -d --wait
+MYSQL_PORT=3307 MYSQL_USER=mallagent MYSQL_PASSWORD="$MYSQL_PASSWORD" mvn clean verify
+
+# 前端
+cd frontend && npm test && npm run build
+
+# OpenAPI 快照
+curl -s http://localhost:8080/v3/api-docs > scripts/baseline/openapi-before.json
+```
+
+### 1.3 通过标准
+
+- [ ] 测试结果与 README/CLAUDE 记录一致；如不一致，已解释并更新文档。
+- [ ] OpenAPI 快照可被 JSON 解析器读取。
+- [ ] 版本烟测四项通过：注册、配置拉取、Feign、Gateway 路由。
+- [ ] Nacos 3.0.3 镜像可获取并启动。
+- [ ] Docker Compose 全部 healthy。
+
+### 1.4 风险/回滚
+
+- 风险：镜像不可拉取、版本不兼容、测试基线不准。
+- 回滚：无代码变更；删除分支即可。
+
+---
+
+## 2. Phase 1：多 Maven 模块化（单 JAR）
+
+### 2.1 结构验收
+
+- [ ] 根 `pom.xml` 为 `packaging=pom`，模块列表完整。
+- [ ] `mall-common-core` 不依赖任何业务模块。
+- [ ] `mall-common-web` 不依赖任何业务模块。
+- [ ] `mall-api-*` 不依赖业务实现（只依赖 common-core）。
+- [ ] 业务模块之间只通过 `mall-api-*` 或明确的服务内依赖通信。
+- [ ] `mall-app` 是唯一启动应用；无第二个 `@SpringBootApplication` 被误扫。
+- [ ] 无循环依赖（`mvn dependency:analyze` 或 ArchUnit 报告）。
+
+### 2.2 行为验收
+
+- [ ] `mvn clean verify` 测试数与 Phase 0 一致。
+- [ ] 单 JAR 启动，`/api/v1/system/health` 正常。
+- [ ] 前端所有页面/接口与基线一致。
+- [ ] OpenAPI diff 为空。
+- [ ] Docker Compose 健康。
+- [ ] Flyway 仍在启动时执行 V1–V16（过渡期）。
+
+### 2.3 命令
+
+```bash
+mvn -q clean verify
+java -jar mall-app/target/mall-app-*.jar
+curl -fsS http://localhost:8080/api/v1/system/health
+cd frontend && npm test && npm run build
+```
+
+### 2.4 风险/回滚
+
+- 风险：组件扫描遗漏、Mapper 扫描遗漏、测试编译失败。
+- 回滚：回到 `pre-microservices-<date>` tag；无数据变更。
+
+---
+
+## 3. Phase 2：网关 + Nacos（单体在后）
+
+### 3.1 基础设施
+
+- [ ] Nacos 3.0.3 启动，控制台可登录。
+- [ ] 网关注册到 Nacos；单体注册为 `mall-monolith`。
+- [ ] 网关健康检查通过。
+- [ ] 网关只暴露 `/api/v1/**`；`/internal/**`、`/actuator/**` 被拒绝。
+
+### 3.2 路由与兼容
+
+- [ ] 所有现有 API 经网关可达。
+- [ ] 前端 Nginx/Vite 指向网关，页面无改动。
+- [ ] `/api/v1/system/health` 正常。
+- [ ] 401/403 响应结构与基线一致。
+- [ ] CORS 行为与基线一致。
+
+### 3.3 Trace
+
+- [ ] 网关生成/透传 `X-Trace-Id`。
+- [ ] 单体日志中的 traceId 与响应头一致。
+- [ ] 响应体 `traceId` 非空。
+
+### 3.4 命令
+
+```bash
+curl -fsS http://localhost:8080/api/v1/system/health
+curl -i http://localhost:8080/api/v1/orders   # 未登录应 401
+curl -i http://localhost:8080/internal/foo    # 应 404/403，不能转发
+docker compose logs gateway | grep -i trace
+```
+
+### 3.5 风险/回滚
+
+- 风险：Nacos 鉴权/端口冲突、路由顺序、CORS。
+- 回滚：前端指回单体；移除网关入口；无数据变更。
+
+---
+
+## 4. Phase 3：product 服务
+
+### 4.1 功能
+
+- [ ] 商品分类树/列表/详情/公开评价路径正常。
+- [ ] 管理端分类/品牌/SPU/SKU/规格/上下架/草稿正常。
+- [ ] 商品缓存（分类树、详情）命中/失效/TTL 正常。
+- [ ] 购物车、库存管理、下单读取商品价格正常。
+- [ ] 商品不存在/下架/分类禁用/品牌禁用错误码与基线一致。
+
+### 4.2 契约
+
+- [ ] `ProductSkuQueryApi` 契约测试：本地实现与 Feign 响应一致。
+- [ ] `ProductSpuQueryApi` 契约测试通过。
+- [ ] OpenAPI 商品部分 diff 为空。
+- [ ] 商品服务只访问 `mall_product`。
+
+### 4.3 数据
+
+- [ ] 8 张表复制完成；行数/MAX(id)/约束一致。
+- [ ] 生成列唯一索引存在且行为正确（逻辑删除后可重建同业务键）。
+- [ ] 旧库商品表无新写入。
+- [ ] 演示商品脚本可重复执行。
+
+### 4.4 命令
+
+```bash
+curl -fsS http://localhost:8080/api/v1/products
+curl -fsS http://localhost:8080/api/v1/products/categories/tree
+# 管理端需登录 token
+curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:8080/api/v1/admin/product/spus
+```
+
+### 4.5 风险/回滚
+
+- 风险：Feign 行为差异、缓存 Key 冲突、生成列遗漏。
+- 回滚：网关切回单体商品路由；单体切回本地实现；反向复制增量。
+
+---
+
+## 5. Phase 4：user / 认证服务
+
+### 5.1 功能
+
+- [ ] 注册/登录/刷新/登出/登录锁定/禁用用户正常。
+- [ ] `/users/me` 返回用户信息与权限码。
+- [ ] 地址增删改查/默认地址正常。
+- [ ] 管理员用户/角色/权限查询与分配正常。
+- [ ] 权限变更后旧 Token 失效，重新登录生效。
+- [ ] 普通用户访问管理端 403。
+
+### 5.2 安全
+
+- [ ] 网关校验 JWT 签名/过期/类型/黑名单。
+- [ ] 网关删除客户端伪造的 `X-User-Id`/`X-Permissions`。
+- [ ] 下游服务不再查询 `sys_user/sys_role/sys_permission`。
+- [ ] `mall_user` 账号不能访问其他 schema。
+- [ ] 登出后旧 Access Token 立即失效。
+- [ ] Refresh Token 一次性消费。
+
+### 5.3 契约与数据
+
+- [ ] Token Claims 包含 `roles/perms`，结构文档化。
+- [ ] 7 张表复制完成；权限种子与旧库一致。
+- [ ] 权限码清单 diff 为空。
+- [ ] 用户/角色/权限页面与基线一致。
+
+### 5.4 命令
+
+```bash
+curl -fsS -X POST http://localhost:8080/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"***"}'
+curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/users/me
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/admin/users
+```
+
+### 5.5 风险/回滚
+
+- 风险：Token 体积、权限变更重登、Header 伪造、Redis 黑名单故障。
+- 回滚：网关切回单体认证；单体恢复 JWT 过滤器；反向复制用户数据。
+
+---
+
+## 6. Phase 5：inventory + Saga（最高风险）
+
+### 6.1 库存服务
+
+- [ ] `lock/deduct/release/restore/findStocks` 功能与基线一致。
+- [ ] 并发锁定不超卖；并发扣减/释放不出现负库存。
+- [ ] 重复调用幂等，流水唯一。
+- [ ] 管理端调整/流水查询/权限正常。
+- [ ] 库存服务只访问 `mall_inventory`。
+
+### 6.2 订单 Saga
+
+- [ ] 下单成功：`stock_state=RESERVED`、库存锁定流水、购物车已清。
+- [ ] 库存不足：订单 `CANCELLED`、购物车保留、库存无变化。
+- [ ] 库存服务宕机：订单不出现“已支付无库存”；恢复后对账收敛。
+- [ ] 下单重复请求（同一 Idempotency-Key）只生成一个订单、一次锁定。
+- [ ] 下单并发不同 Key：只有一笔消费购物车条目（结算锁/行锁）。
+- [ ] 取消：`RELEASING → RELEASED`、状态 `CANCELLED`。
+- [ ] 超时：`pay_deadline` 后不能支付；库存释放。
+- [ ] 对账任务修复 `RESERVING/RELEASING` 悬挂。
+
+### 6.3 支付 Saga
+
+- [ ] 支付成功：支付单 `SUCCESS`、订单 `PAID`、库存 `DEDUCTED`。
+- [ ] 重复支付：不重复扣库存、不重复写支付单。
+- [ ] 已取消不能支付；已支付不能取消。
+- [ ] 支付/取消并发：只有一个成功。
+- [ ] 支付超时：`PAYING` 订单由对账收敛，不永久卡住。
+
+### 6.4 售后 Saga
+
+- [ ] 完成：退款单唯一、回补流水唯一、售后 `COMPLETED`。
+- [ ] 退款成功/回补失败：`COMPLETING` + 重试 + 告警。
+- [ ] 重复完成幂等。
+- [ ] 一个订单最多一个有效售后/一条退款。
+
+### 6.5 不变量
+
+- [ ] 库存非负。
+- [ ] 同一订单不同时存在 `ORDER_DEDUCT` 与 `ORDER_RELEASE` 终态。
+- [ ] 订单 `PAID` 时库存已扣减；订单 `CANCELLED` 时库存已释放。
+- [ ] 售后 `COMPLETED` 时退款与回补均成功。
+- [ ] 金额/数量与原订单一致。
+
+### 6.6 命令/测试
+
+```bash
+mvn -q -pl mall-inventory -am clean verify
+mvn -q -pl mall-trade -am clean verify
+mvn -q -pl mall-payment,mall-aftersale -am clean verify
+
+# 故障注入（示例）
+docker compose stop mall-inventory
+curl ... # 下单，预期 503/超时，订单 RESERVING
+docker compose start mall-inventory
+# 等待对账，查询订单/库存状态
+```
+
+### 6.7 风险/回滚
+
+- 风险：Saga 分支遗漏、超时重复扣减、竞态、回滚困难。
+- 回滚：停写 → 对账收敛 → 反向复制 → 网关切回单体 → 单体切回本地库存实现；保留备份。
+
+---
+
+## 7. Phase 6：trade（购物车 + 订单）
+
+### 7.1 功能
+
+- [ ] 购物车增删改查/勾选/全选/数量/上限/金额正常。
+- [ ] 购物车添加幂等；并发添加不重复。
+- [ ] 下单成功/库存不足/幂等/并发。
+- [ ] 订单列表/详情/状态筛选/支付倒计时正常。
+- [ ] 取消/超时/发货/确认收货正常。
+- [ ] 管理端订单列表/详情/发货正常。
+
+### 7.2 契约与数据
+
+- [ ] `OrderPaymentApi`/`OrderAfterSaleQueryApi`/`OrderReviewQueryApi` Feign 契约通过。
+- [ ] 4 张表复制完成；订单金额/明细一致。
+- [ ] 交易服务只访问 `mall_trade`。
+- [ ] 支付/售后/内容仍能读取订单。
+
+### 7.3 命令
+
+```bash
+mvn -q -pl mall-trade -am clean verify
+curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/cart
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $KEY" \
+  -H 'Content-Type: application/json' -d '{"addressId":1}' \
+  http://localhost:8080/api/v1/orders
+```
+
+### 7.4 风险/回滚
+
+- 风险：结算锁/行锁、状态字段暴露、超时多实例。
+- 回滚：网关切回单体；反向复制 4 张表；支付/售后切回本地订单 API。
+
+---
+
+## 8. Phase 7：payment
+
+### 8.1 功能
+
+- [ ] 支付成功/重复支付/已取消/已过期/金额校验。
+- [ ] 退款成功/重复退款/金额不符/一个订单一条退款。
+- [ ] 支付与取消并发只有一个成功。
+- [ ] 售后完成能拿到退款结果。
+
+### 8.2 契约与数据
+
+- [ ] `PaymentRefundApi` Feign 契约通过。
+- [ ] 2 张表复制完成；支付/退款记录一致。
+- [ ] 支付服务只访问 `mall_payment`。
+- [ ] `PENDING/SUCCESS/FAILED/CLOSED` 状态迁移正确；历史 `SUCCESS` 兼容。
+
+### 8.3 命令
+
+```bash
+mvn -q -pl mall-payment -am clean verify
+curl -fsS -X POST -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8080/api/v1/payments/orders/$ORDER_NO/pay
+```
+
+### 8.4 风险/回滚
+
+- 风险：状态字段扩展、`paid_at` 可空、支付/订单不一致。
+- 回滚：网关切回单体；售后切回本地退款；反向复制支付/退款表。
+
+---
+
+## 9. Phase 8：aftersale
+
+### 9.1 功能
+
+- [ ] 已完成订单可申请；未完成/非本人不可申请。
+- [ ] 一个订单最多一个有效售后；拒绝后可重新申请。
+- [ ] 审核通过/拒绝；重复操作幂等。
+- [ ] 完成：退款+回补+状态；重复完成幂等。
+- [ ] 退款失败/回补失败：`COMPLETING` + 重试/告警。
+
+### 9.2 契约与数据
+
+- [ ] 售后只访问 `mall_aftersale`。
+- [ ] `active_order_no` 生成列包含 `COMPLETING`，唯一约束有效。
+- [ ] `after_sale_order` 复制完成；历史状态兼容。
+
+### 9.3 命令
+
+```bash
+mvn -q -pl mall-aftersale -am clean verify
+curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/after-sales
+```
+
+### 9.4 风险/回滚
+
+- 风险：Saga 部分成功、生成列迁移、状态显示。
+- 回滚：网关切回单体；反向复制售后表；支付/库存调用切回本地适配器。
+
+---
+
+## 10. Phase 9：content
+
+### 10.1 功能
+
+- [ ] 收藏/取消收藏/状态/列表；商品下架显示不可用。
+- [ ] 评价资格/重复评价/商品评价列表/评分汇总/我的评价。
+- [ ] 商品/订单服务不可用时的降级/503 行为。
+- [ ] `/api/v1/products/{spuId}/reviews` 路由到内容服务（不是商品服务）。
+
+### 10.2 契约与数据
+
+- [ ] `user_favorite`/`product_review` 复制完成；唯一约束有效。
+- [ ] 内容服务只访问 `mall_content`。
+- [ ] 评价资格校验走交易服务，不直接读订单库。
+
+### 10.3 命令
+
+```bash
+mvn -q -pl mall-content -am clean verify
+curl -fsS http://localhost:8080/api/v1/products/1/reviews
+curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/favorites
+```
+
+### 10.4 风险/回滚
+
+- 风险：路由顺序、Feign 失败放行、N+1。
+- 回滚：网关切回单体；反向复制 2 张表。
+
+---
+
+## 11. Phase 10：退役单体 + 最终验收
+
+### 11.1 服务与部署
+
+- [ ] 8 个运行时服务全部独立启动/停止。
+- [ ] 网关路由覆盖所有公开路径。
+- [ ] 单体 `mall-app` 已删除，无流量。
+- [ ] 旧库只读，保留备份。
+- [ ] Compose 一键启动全部服务，全部 healthy。
+- [ ] K8s 全部 Deployment/Service/Job 正常；滚动更新可用。
+- [ ] 服务间 NetworkPolicy/端口暴露符合设计。
+
+### 11.2 业务闭环
+
+- [ ] 浏览 → 加购 → 下单 → 支付 → 发货 → 收货 → 评价 → 售后退款全链路通过。
+- [ ] 管理端商品/分类/SKU/库存/订单/售后全部可用。
+- [ ] 普通用户/运营/超级管理员权限边界正确。
+- [ ] 前端 13 个 Vitest 测试 + 构建通过。
+- [ ] 浏览器 E2E 脚本通过（或手工验收记录）。
+
+### 11.3 一致性
+
+- [ ] 订单/库存/支付/售后所有 Saga 状态可观测。
+- [ ] 对账任务运行，无不变量违反。
+- [ ] Outbox 无长期 `NEW/FAILED` 堆积；DLQ 为空或有处理记录。
+- [ ] 故障注入：库存/支付/订单服务宕机后能收敛。
+- [ ] 并发支付/取消、重复下单、重复退款均正确。
+
+### 11.4 可观测性
+
+- [ ] 每个服务有 readiness/liveness/Prometheus。
+- [ ] TraceId 跨网关/Feign/MQ 一致。
+- [ ] 关键告警配置：服务下线、错误率、Saga 卡单、对账差异、DLQ。
+- [ ] 日志不含敏感信息。
+
+### 11.5 文档
+
+- [ ] `docs/architecture.md` 更新为目标微服务架构。
+- [ ] `docs/database.md` 更新为 7 schema/26 表。
+- [ ] `docs/api-design.md` 更新公开 API + 内部 API。
+- [ ] `docs/deployment.md` 更新 Compose/Nacos/网关。
+- [ ] `docs/kubernetes.md` 更新多服务部署。
+- [ ] `docs/test-plan.md` 更新测试映射与新用例。
+- [ ] `docs/microservices/*` 与实际实现一致。
+- [ ] `docs/README.md` 索引已登记。
+
+### 11.6 命令
+
+```bash
+# 全量构建
+mvn clean verify
+
+# 全量部署
+docker compose up -d --build --wait
+docker compose ps
+
+# 冒烟
+curl -fsS http://127.0.0.1:8081/api/v1/system/health
+curl -fsS http://127.0.0.1:8088/
+curl -fsS http://127.0.0.1:8088/api/v1/products
+
+# 前端
+cd frontend && npm test && npm run build
+
+# K8s（如适用）
+kubectl get pods -n mallagent
+kubectl rollout status deployment/mall-gateway -n mallagent
+```
+
+### 11.7 风险/回滚
+
+- 风险：隐藏单体依赖、旧库写入、Outbox 故障、运维复杂度。
+- 回滚：保留最终单体镜像 + 旧库备份；紧急恢复单体与网关路由；退役后回滚成本高，需确认无流量至少 1 周。
+
+---
+
+## 12. 测试映射验收表
+
+| 当前测试 | 目标归属 | 等价/替代测试 | 已执行 |
+| --- | --- | --- | --- |
+| `MallAgentApplicationTests` | 各服务 | 每服务 context smoke | [ ] |
+| `SystemHealthControllerTest` | gateway | 网关健康接口 | [ ] |
+| `AuthFlowIntegrationTest` | user | 用户服务认证链路 | [ ] |
+| `RbacAdminIntegrationTest` | user | RBAC 管理链路 | [ ] |
+| `AddressIntegrationTest` | user | 地址 CRUD/默认地址 | [ ] |
+| `ProductCategoryBrandIntegrationTest` | product | 分类/品牌链路 | [ ] |
+| `ProductSpuSkuIntegrationTest` | product | SPU/SKU/规格链路 | [ ] |
+| `ProductLogicalDeleteCycleTest` | product | 逻辑删除/唯一索引 | [ ] |
+| `ProductPermissionIntegrationTest` | product + user/gateway | 权限注解 + 跨服务 403 | [ ] |
+| `ProductSkuQueryApiIntegrationTest` | product | Feign 契约测试 | [ ] |
+| `CartIntegrationTest` | trade | 购物车链路 | [ ] |
+| `CartConcurrencyIntegrationTest` | trade | 并发添加 | [ ] |
+| `CartItemLimitIntegrationTest` | trade | 条目上限 | [ ] |
+| `CartServiceTest` | trade | 单元测试 | [ ] |
+| `Inventory*IntegrationTest`（9 个） | inventory | 库存并发/幂等/流水/管理端 | [ ] |
+| `InventoryTransactionBoundaryIntegrationTest` | inventory + trade | 远程幂等 + 补偿后不变量 | [ ] |
+| `OrderIntegrationTest` | trade | 下单/取消/查询 | [ ] |
+| `OrderFulfillmentIntegrationTest` | trade | 发货/确认收货 | [ ] |
+| `OrderTimeoutIntegrationTest` | trade | 超时扫描 | [ ] |
+| `OrderPaymentConcurrencyIntegrationTest` | trade + payment | 跨服务并发支付/取消 | [ ] |
+| `AfterSaleIntegrationTest` | aftersale | 售后 Saga + 故障注入 | [ ] |
+| `FavoriteReviewIntegrationTest` | content | 收藏/评价 | [ ] |
+
+---
+
+## 13. 最终签字
+
+| 角色 | 确认内容 | 签字/日期 |
+| --- | --- | --- |
+| 技术负责人 | 架构/事务/数据边界 | |
+| 后端负责人 | 服务实现/测试/回滚 | |
+| 前端负责人 | API 兼容/页面回归 | |
+| 运维负责人 | Compose/K8s/监控/告警 | |
+
+> 完成本清单不代表“生产就绪”；生产前仍需 HTTPS、密钥轮换、备份恢复演练、容量评估、安全扫描与合规检查。
