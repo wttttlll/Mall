@@ -478,7 +478,7 @@ mysql, redis, rabbitmq, nacos, nacos-init, backend(mall-app), gateway, frontend
 | --- | --- |
 | `b1d271e` | 新增 mall-gateway 模块、路由、Trace、异常处理、9 个测试 |
 | `2d47073` | Nacos 接入、配置中心、Compose、Dockerfile.gateway、Nginx、脚本 |
-| `<phase2-docs-commit>` | Phase 2 报告与文档更新（提交后回填） |
+| `4e8f61c` | Phase 2 报告与文档更新 |
 
 标签：`phase2-complete-2026-11-18`。
 
