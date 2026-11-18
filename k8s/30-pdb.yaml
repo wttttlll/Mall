@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mallagent-backend-pdb
+  namespace: mallagent
+  labels:
+    app.kubernetes.io/name: mallagent
+    app.kubernetes.io/component: backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: mallagent-backend
