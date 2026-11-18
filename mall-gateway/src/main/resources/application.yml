@@ -1,0 +1,78 @@
+server:
+  port: ${GATEWAY_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: mall-gateway
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  config:
+    # 远程配置只承载非敏感、可选的公共配置；本地 application.yml 始终保留启动所需最小配置
+    import: optional:nacos:mallagent-common.yaml?group=${NACOS_GROUP:MALLAGENT}&refreshEnabled=true
+
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:localhost:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:MALLAGENT}
+      config:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:MALLAGENT}
+        file-extension: yaml
+
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              # 不自动暴露所有 Nacos 服务
+              enabled: false
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+          routes:
+            - id: mall-app-api
+              uri: lb://mall-app
+              predicates:
+                - Path=/api/v1/**
+
+management:
+  server:
+    port: ${GATEWAY_MANAGEMENT_PORT:18084}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState,ping
+        readiness:
+          include: readinessState
+  metrics:
+    tags:
+      application: mall-gateway
+
+logging:
+  level:
+    root: INFO
+    com.mallagent: INFO
+    org.springframework.cloud.gateway: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} - %msg%n"
