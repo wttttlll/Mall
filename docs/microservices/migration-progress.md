@@ -3,6 +3,7 @@
 > 最后更新：2026-11-18
 > 分支：`feature/microservices`
 > 迁移前基线 tag：`pre-microservices-2026-11-18`
+> Phase 0 完成 tag：`phase0-complete-2026-11-18`
 > 规则：每个阶段通过验收后才能进入下一阶段；测试与压测结果必须真实，禁止编造。
 
 ---
