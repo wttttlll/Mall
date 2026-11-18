@@ -25,6 +25,9 @@
         <module>mall-product</module>
         <module>mall-inventory</module>
         <module>mall-trade</module>
+        <module>mall-payment</module>
+        <module>mall-aftersale</module>
+        <module>mall-content</module>
         <module>mall-app</module>
     </modules>
 
