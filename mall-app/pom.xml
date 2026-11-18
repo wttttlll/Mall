@@ -53,6 +53,14 @@
             <artifactId>mall-product</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-inventory</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-trade</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
         </dependency>

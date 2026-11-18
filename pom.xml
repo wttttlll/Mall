@@ -23,6 +23,8 @@
         <module>mall-api</module>
         <module>mall-user</module>
         <module>mall-product</module>
+        <module>mall-inventory</module>
+        <module>mall-trade</module>
         <module>mall-app</module>
     </modules>
 
