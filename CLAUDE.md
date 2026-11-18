@@ -14,7 +14,7 @@ MallAgent 是从零开发的 Java 电商后端。迁移前为模块化单体（�
 | --- | --- |
 | 语言 | Java 21 |
 | 框架 | Spring Boot 3.5.x（当前 3.5.16） |
-| 构建 | Maven 多模块（Phase 1 起）；迁移过渡期保留 `mall-app` 单 JAR |
+| 构建 | Maven 多模块（Phase 1 已完成）；`mall-app` 单 JAR |
 | 微服务 | Spring Cloud 2025.0.x、Spring Cloud Alibaba 2025.0.0.0、Nacos 3.0.3、Spring Cloud Gateway、OpenFeign、Spring Cloud LoadBalancer |
 | ORM | MyBatis-Plus |
 | 数据库 | MySQL 8；每个服务独立 schema 与数据库账号 |
@@ -64,7 +64,7 @@ MallAgent 是从零开发的 Java 电商后端。迁移前为模块化单体（�
 
 **迁移前（Phase 0 基线）**：工程为单 Maven 模块，根 `pom.xml` 的 `artifactId` 为 `mallagent`、`packaging` 为 `jar`；源码在根 `src/main/java`、`src/test/java`。本文历史章节中的“模块”指 `com.mallagent.*` 包边界。
 
-**迁移后（Phase 1 起）**：根 `pom.xml` 为聚合父工程，模块结构以 `docs/microservices/target-architecture.md` 为准：
+**迁移后（Phase 1 已完成）**：根 `pom.xml` 为聚合父工程，模块结构以 `docs/microservices/target-architecture.md` 为准：
 
 ```text
 mall-common/{mall-common-core, mall-common-web}
@@ -334,13 +334,13 @@ com.mallagent.<module>
 
 ### 12.0 微服务迁移阶段（2026-11-18 起）
 
-- 当前状态：**Phase 0（迁移前基线建立与依赖版本验证）已完成 2026-11-18**；Phase 1（多模块化，仍单 JAR）待技术负责人确认后开始。Phase 0 未拆分或重写业务代码。
+- 当前状态：**Phase 0 与 Phase 1（Maven 多模块化，仍单 JAR）已完成 2026-11-18**。Phase 1 只做工程结构、API 契约和模块边界迁移，未引入 Gateway/Nacos/Feign/数据库拆分/分布式事务。Phase 2 待技术负责人确认后开始。
 - 最终服务划分、JWT 方案、数据库方案、一致性方案和迁移节奏见：
   - `docs/microservices/architecture-decisions.md`
   - `docs/microservices/migration-progress.md`
   - `docs/microservices/migration-plan.md`
   - `docs/microservices/target-architecture.md`
-- Phase 0 验收通过后，才能进入 Phase 1（多模块化，仍单 JAR）；每个阶段验收后停止并等待技术负责人确认。
+- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1 已通过，Phase 2 未开始。
 - 迁移期间，本文件第 3.2 节的“迁移前单模块结构”仅作为历史基线；实际工程结构以 `target-architecture.md` 为准。
 - 迁移期间不增加优惠券、秒杀、Elasticsearch、AI Agent 等新业务功能。
 

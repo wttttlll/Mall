@@ -4,6 +4,7 @@
 > 分支：`feature/microservices`
 > 迁移前基线 tag：`pre-microservices-2026-11-18`
 > Phase 0 完成 tag：`phase0-complete-2026-11-18`
+> Phase 1 完成 tag：`phase1-complete-2026-11-18`
 > 规则：每个阶段通过验收后才能进入下一阶段；测试与压测结果必须真实，禁止编造。
 
 ---
@@ -13,7 +14,7 @@
 | 阶段 | 内容 | 状态 | 验收日期 | 提交/证据 |
 | --- | --- | --- | --- | --- |
 | Phase 0 | 基线、版本烟测、文档 | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 2 节 |
-| Phase 1 | 多 Maven 模块化，仍单 JAR | ⬜ 未开始 | - | - |
+| Phase 1 | 多 Maven 模块化，仍单 JAR | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 3 节 |
 | Phase 2 | Gateway + Nacos，单体在后 | ⬜ 未开始 | - | - |
 | Phase 3 | 拆分 product | ⬜ 未开始 | - | - |
 | Phase 4 | 拆分 user/auth（RS256 + Redis 版本） | ⬜ 未开始 | - | - |
@@ -90,13 +91,72 @@
 
 ---
 
-## 3. Phase 1 计划（未开始）
+## 3. Phase 1 记录（2026-11-18）
 
-- 目标：多 Maven 模块化，仍打成一个 `mall-app` JAR；行为/API/数据库不变。
-- 关键交付：parent POM、`mall-common-core/web`、`mall-api-*`、8 个业务模块、测试迁移。
-- 验证：`mvn clean verify` 168 个测试通过；OpenAPI diff 为空；前端构建/页面不变。
-- 回滚：回到 `pre-microservices-2026-11-18` 或 Phase 0 完成 tag。
-- 详细步骤见 `migration-plan.md` Phase 1。
+### 3.1 目标与范围
+
+- 将单 Maven 模块迁移为多 Maven 模块，仍只打一个 `mall-app` 可执行 JAR。
+- 不引入 Gateway、Nacos、Feign、数据库拆分、Saga/TCC、Outbox 或新业务。
+- 保持同一数据库、Redis、RabbitMQ、本地事务、JWT/RBAC、定时任务和 API 行为。
+
+### 3.2 完成项
+
+| 项 | 结果 |
+| --- | --- |
+| 父 POM + 18 个 Reactor 项目 | ✅ |
+| `mall-common-core` / `mall-common-web` | ✅ |
+| 5 个 `mall-api-*` 本地契约模块 | ✅ |
+| 8 个业务模块 | ✅ |
+| `mall-app` 唯一启动器/可执行 JAR | ✅ |
+| 业务源码 | 253 个 Java 文件全部保留，包名/类名/方法签名不变 |
+| API 契约泄漏 | `favorite` 不再依赖 `ProductStatus`；改用 `SpuSnapshot.onShelf()` |
+| 后端测试 | 168/168，0 失败/错误/跳过 |
+| 前端测试/构建 | 13/13；`npm run build` 成功 |
+| OpenAPI | 66 路径，路径/方法/schema 完全一致 |
+| 真实业务 E2E | 健康检查、商品、注册/登录、RBAC、地址、购物车、下单、支付、发货、收货、收藏、评价、售后、取消、超时取消 |
+| Docker Compose | 5 个服务全部 healthy；Nginx `/api` 正常 |
+| Kubernetes | `kubectl apply --dry-run=client` 通过；未实际部署 |
+
+### 3.3 提交
+
+| 提交 | 内容 |
+| --- | --- |
+| `1a40e97` | 父 POM + 源码移入 `mall-app` |
+| `7ee09e5` | 提取 `mall-common-core/web` |
+| `2bb33cd` | 提取 `mall-api-*`，修复 `ProductStatus` 泄漏 |
+| `d97aeda` | 提取 `mall-user`、`mall-product` |
+| `414c66f` | 提取 `mall-inventory`、`mall-trade` |
+| `6baf937` | 提取 `mall-payment`、`mall-aftersale`、`mall-content` |
+| `<phase1-docs-commit>` | Phase 1 报告、Docker/脚本/文档更新（提交后回填） |
+
+### 3.4 证据
+
+| 内容 | 位置 | 是否提交 |
+| --- | --- | --- |
+| 最终 `mvn clean verify` | `scripts/baseline/phase1-final-verify.log` | 否（`*.log`） |
+| 模块依赖检查 | `scripts/baseline/check-module-dependencies.mjs` | 是 |
+| 模块依赖树 | `scripts/baseline/phase1-dependency-tree.log` | 否 |
+| OpenAPI 前后快照 | `scripts/baseline/openapi-before-phase1.json`、`openapi-after-phase1*.json` | 是（JSON） |
+| OpenAPI 对比脚本 | `scripts/baseline/compare-openapi.mjs` | 是 |
+| 业务 E2E 脚本/结果 | `scripts/baseline/phase1-e2e.mjs`、`phase1-timeout-e2e.mjs` | 脚本提交，日志不提交 |
+| Docker Compose 日志 | `scripts/baseline/phase1-compose-up.log` | 否 |
+| 详细报告 | `docs/microservices/phase1-report.md` | 是 |
+
+### 3.5 已知问题
+
+| 问题 | 影响 | 处理 |
+| --- | --- | --- |
+| K8s 仅做静态 dry-run | 未验证真实 Pod 启动 | Phase 2/10 或后续部署阶段实际验证 |
+| `mall-common-web` 含 Redis Token 黑名单 | 公共 Web 模块带有安全基础设施 | 未引入 MyBatis/JDBC/AMQP；Phase 2+ 可拆 security 模块 |
+| Surefire 偶发 kill self fork 警告 | 构建仍成功 | 持续观察；不影响 168 个测试结果 |
+| 测试全部保留在 `mall-app` | 业务模块暂无独立测试 | 符合 Phase 1 策略；Phase 3+ 按服务迁移 |
+| E2E 数据库 `mallagent_phase1_e2e` 保留 | 本机多一个数据库 | 专用测试库，不影响原 `mallagent` |
+| Docker Compose 仍在运行 | 占用端口 | 已记录；可按需 `stop-docker.ps1` |
+
+### 3.6 回滚
+
+- 回滚到 `phase0-complete-2026-11-18` 或 `pre-microservices-2026-11-18`。
+- 本阶段无数据库变更、无 API 变更、无部署架构变更；回滚只需切回旧提交并重建 JAR/镜像。
 
 ---
 
@@ -105,3 +165,4 @@
 | 日期 | 阶段 | 变更 |
 | --- | --- | --- |
 | 2026-11-18 | Phase 0 | 建立迁移分支/tag；完成基线与版本烟测；更新 CLAUDE.md；新增架构决策/基线报告/进度文档 |
+| 2026-11-18 | Phase 1 | 完成 Maven 多模块化；提取 common/api/8 业务模块；168 测试、OpenAPI、E2E、Docker Compose 验收通过 |

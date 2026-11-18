@@ -142,6 +142,8 @@ Phase 0 基线
 
 ## 2. Phase 1：多 Maven 模块化（仍单 JAR）
 
+> **已完成 2026-11-18**，实际结果见 [`phase1-report.md`](phase1-report.md)、[`migration-progress.md`](migration-progress.md)。以下保留原计划作为验收基线。
+
 ### 2.1 目标
 
 - 把现有包按目标服务边界拆成 Maven 模块。

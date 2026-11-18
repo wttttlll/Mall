@@ -99,24 +99,27 @@ curl -s http://localhost:8080/v3/api-docs > scripts/baseline/openapi-before.json
 
 ## 2. Phase 1：多 Maven 模块化（单 JAR）
 
-### 2.1 结构验收
+### 2.1 结构验收（2026-11-18 实测）
 
-- [ ] 根 `pom.xml` 为 `packaging=pom`，模块列表完整。
-- [ ] `mall-common-core` 不依赖任何业务模块。
-- [ ] `mall-common-web` 不依赖任何业务模块。
-- [ ] `mall-api-*` 不依赖业务实现（只依赖 common-core）。
-- [ ] 业务模块之间只通过 `mall-api-*` 或明确的服务内依赖通信。
-- [ ] `mall-app` 是唯一启动应用；无第二个 `@SpringBootApplication` 被误扫。
-- [ ] 无循环依赖（`mvn dependency:analyze` 或 ArchUnit 报告）。
+- [x] 根 `pom.xml` 为 `packaging=pom`，18 个 Reactor 项目。
+- [x] `mall-common-core` 不依赖任何业务模块。
+- [x] `mall-common-web` 不依赖任何业务模块、MyBatis/JDBC/AMQP/数据库驱动。
+- [x] `mall-api-*` 不依赖业务实现（当前无内部依赖）。
+- [x] 业务模块之间只通过 `mall-api-*` 通信。
+- [x] `mall-app` 是唯一启动应用；无第二个 `@SpringBootApplication` 被误扫。
+- [x] 无 Maven 依赖环；`node scripts/baseline/check-module-dependencies.mjs` 通过。
+- [x] 无 Spring Bean 循环依赖；未开启 `allow-circular-references`。
+- [x] `favorite → ProductStatus` 契约泄漏已修复。
 
-### 2.2 行为验收
+### 2.2 行为验收（2026-11-18 实测）
 
-- [ ] `mvn clean verify` 测试数与 Phase 0 一致。
-- [ ] 单 JAR 启动，`/api/v1/system/health` 正常。
-- [ ] 前端所有页面/接口与基线一致。
-- [ ] OpenAPI diff 为空。
-- [ ] Docker Compose 健康。
-- [ ] Flyway 仍在启动时执行 V1–V16（过渡期）。
+- [x] `mvn clean verify`：168/168，0 失败/错误/跳过。
+- [x] 单 JAR 启动，`/api/v1/system/health` UP（database/redis/rabbitmq）。
+- [x] 前端 13/13 测试通过，`npm run build` 成功。
+- [x] OpenAPI：66 路径，路径/方法/schema 零差异。
+- [x] Docker Compose：5 个服务全部 healthy，Nginx `/api` 正常。
+- [x] Flyway 仍在启动时执行 V1–V16；无数据库变更。
+- [x] 真实 E2E：下单/支付/发货/收货/评价/售后/取消/超时取消全部通过。
 
 ### 2.3 命令
 
@@ -125,12 +128,14 @@ mvn -q clean verify
 java -jar mall-app/target/mall-app-*.jar
 curl -fsS http://localhost:8080/api/v1/system/health
 cd frontend && npm test && npm run build
+node scripts/baseline/check-module-dependencies.mjs
+node scripts/baseline/compare-openapi.mjs scripts/baseline/openapi-before-phase1.json scripts/baseline/openapi-after-phase1.json
 ```
 
 ### 2.4 风险/回滚
 
-- 风险：组件扫描遗漏、Mapper 扫描遗漏、测试编译失败。
-- 回滚：回到 `pre-microservices-<date>` tag；无数据变更。
+- 风险：组件扫描遗漏、Mapper 扫描遗漏、测试编译失败；本阶段已实测无问题。
+- 回滚：回到 `phase0-complete-2026-11-18` 或 `pre-microservices-2026-11-18`；无数据变更。
 
 ---
 

@@ -1,7 +1,27 @@
-# Phase 0 基线证据
+# Phase 0 / Phase 1 基线证据
 
 > 本目录只保留可复现说明；原始日志（`*.log`）和 PID 文件被 `.gitignore` 忽略，不提交。
 > 执行日期：2026-11-18；分支：`feature/microservices`；迁移前 tag：`pre-microservices-2026-11-18`。
+
+## Phase 1 可执行检查
+
+| 脚本 | 用途 |
+| --- | --- |
+| `check-module-dependencies.mjs` | 检查 Maven 模块依赖、禁止依赖、循环依赖 |
+| `compare-openapi.mjs` | 对比 Phase 0 / Phase 1 OpenAPI |
+| `phase1-e2e.mjs` | 真实业务闭环（注册→下单→支付→发货→收货→评价→售后→取消） |
+| `phase1-timeout-e2e.mjs` | 超时取消与库存释放 |
+| `openapi-before-phase1.json` | Phase 0 原应用 OpenAPI（66 路径） |
+| `openapi-after-phase1.json` | Phase 1 本地 JAR OpenAPI |
+| `openapi-after-phase1-docker.json` | Phase 1 Docker 镜像 OpenAPI |
+
+```bash
+node scripts/baseline/check-module-dependencies.mjs
+node scripts/baseline/compare-openapi.mjs scripts/baseline/openapi-before-phase1.json scripts/baseline/openapi-after-phase1.json
+E2E_ADMIN_PASSWORD=<local-admin-password> node scripts/baseline/phase1-e2e.mjs
+```
+
+> E2E 脚本使用专用数据库 `mallagent_phase1_e2e` 和 Redis database 2；密码只从环境变量读取，不写入仓库。
 
 ## 文件
 

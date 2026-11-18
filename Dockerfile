@@ -6,10 +6,18 @@ FROM ${MAVEN_IMAGE} AS build
 WORKDIR /workspace
 
 COPY pom.xml .
-RUN mvn -B -DskipTests dependency:go-offline
+COPY mall-common ./mall-common
+COPY mall-api ./mall-api
+COPY mall-user ./mall-user
+COPY mall-product ./mall-product
+COPY mall-inventory ./mall-inventory
+COPY mall-trade ./mall-trade
+COPY mall-payment ./mall-payment
+COPY mall-aftersale ./mall-aftersale
+COPY mall-content ./mall-content
+COPY mall-app ./mall-app
 
-COPY src ./src
-RUN mvn -B -DskipTests package
+RUN mvn -B -DskipTests -pl mall-app -am package
 
 FROM ${JRE_IMAGE}
 WORKDIR /app
@@ -20,7 +28,7 @@ RUN apt-get update \
     && groupadd --system mallagent \
     && useradd --system --gid mallagent --home-dir /app mallagent
 
-COPY --from=build /workspace/target/mallagent-*.jar /app/app.jar
+COPY --from=build /workspace/mall-app/target/mall-app-*.jar /app/app.jar
 RUN chown -R mallagent:mallagent /app
 
 USER mallagent

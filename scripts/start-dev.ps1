@@ -26,7 +26,7 @@ function Test-MallAgentOwner {
     if (-not $Owner) { return $false }
     $escapedRoot = [regex]::Escape($Root)
     return ($Owner.CommandLine -match $escapedRoot) -or
-        ($Owner.CommandLine -match 'mallagent-0\.0\.1-SNAPSHOT\.jar')
+        ($Owner.CommandLine -match 'mall-app-0\.0\.1-SNAPSHOT\.jar')
 }
 
 function Read-DotEnv {
@@ -133,7 +133,7 @@ if (-not $backendOwner) {
         Pop-Location
     }
 
-    $jar = Join-Path $Root 'target\mallagent-0.0.1-SNAPSHOT.jar'
+    $jar = Join-Path $Root 'mall-app\target\mall-app-0.0.1-SNAPSHOT.jar'
     $backend = Start-Process -FilePath 'java' -ArgumentList @('-jar', $jar) `
         -WorkingDirectory $Root `
         -RedirectStandardOutput (Join-Path $RunDir 'backend.log') `

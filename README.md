@@ -1,8 +1,8 @@
 # MallAgent
 
-MallAgent 是一个从零开发的 MVP 电商项目：Java 后端采用**模块化单体**架构（一个 Spring Boot 进程、一个启动类、一个 MySQL 库），前端使用 **Vue 3 + Vite**。后端当前为**单 Maven 模块**，根目录即启动工程；前端位于 `frontend/`。
+MallAgent 是一个从零开发的 MVP 电商项目：Java 后端采用**模块化单体**架构（一个 Spring Boot 进程、一个启动类、一个 MySQL 库），前端使用 **Vue 3 + Vite**。后端已完成 **Phase 1 Maven 多模块化**：源码按 `mall-common`、`mall-api` 和 8 个业务模块拆分，最终仍由 `mall-app` 打成一个可执行 JAR；当前**没有**引入 Gateway、Nacos、Feign、数据库拆分或分布式事务。前端位于 `frontend/`。
 
-当前进度：阶段 0–4 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。后端全量测试 167 个，0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。优惠券、复杂物流和部分售后未开始。
+当前进度：阶段 0–4 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 1 后端全量测试 168 个，0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。优惠券、复杂物流和部分售后未开始。
 
 > 交付定位：本项目达到**本地演示版 / 学习项目正式交付标准**，不是生产就绪系统。生产部署前必须替换演示密码和示例密钥、关闭不必要的 Swagger、配置 HTTPS、备份和监控。
 
@@ -12,7 +12,7 @@ MallAgent 是一个从零开发的 MVP 电商项目：Java 后端采用**模块�
 | --- | --- |
 | 语言 | Java 21 |
 | 框架 | Spring Boot 3.5 |
-| 构建 | Maven 单模块（单 JAR） |
+| 构建 | Maven 多模块（`mall-app` 单 JAR） |
 | ORM | MyBatis-Plus |
 | 数据库 | MySQL 8 |
 | 缓存 | Redis |
@@ -32,49 +32,37 @@ MallAgent 是一个从零开发的 MVP 电商项目：Java 后端采用**模块�
 
 ```text
 MallAgent/
-├── pom.xml                     # 唯一 pom，artifactId=mallagent，packaging=jar
-├── src/main/java/com/mallagent/
-│   ├── MallAgentApplication.java
-│   ├── bootstrap/              # 启动配置、系统健康检查
-│   ├── common/                 # 统一响应、分页、错误码、业务异常
-│   ├── framework/              # Web、安全、MyBatis-Plus、Redis、RabbitMQ、OpenAPI
-│   └── module/
-│       ├── user/               # 用户、RBAC、JWT、收货地址
-│       ├── product/            # 分类、品牌、SPU/SKU、规格、商品查询
-│       ├── cart/               # 购物车
-│       ├── inventory/          # 库存、库存流水、售后退补
-│       ├── order/              # 订单、订单明细、发货、确认收货
-│       ├── payment/            # 模拟支付与模拟退款
-│       ├── aftersale/          # 整单售后、审核与退货退款
-│       ├── favorite/           # 商品收藏
-│       └── review/             # 商品评价
-├── src/main/resources/
-│   ├── application.yml
-│   └── db/migration/           # Flyway V1–V16
-├── src/test/java/com/mallagent/
-├── src/test/resources/application-test.yml
-├── Dockerfile                  # 后端多阶段镜像
-├── docker-compose.yml          # MySQL、Redis、RabbitMQ、后端、前端
-├── docker/mysql/init/
-├── scripts/                    # Windows PowerShell 一键启停与演示数据
-│   ├── start-dev.ps1 / stop-dev.ps1
-│   ├── start-docker.ps1 / stop-docker.ps1
-│   ├── load-demo-data.ps1
-│   └── demo-data.sql
-├── frontend/                   # Vue 3 + Vite 前端
-│   ├── Dockerfile / nginx.conf # 前端多阶段镜像与反向代理
-│   ├── public/demo-products/   # 60 张项目自有 SVG 演示主图
-│   ├── src/api/                # Axios 封装与后端 API
-│   ├── src/components/         # 通用组件
-│   ├── src/views/              # 登录、商品、购物车、结算、订单、售后、地址、个人中心、收藏、评价
-│   ├── src/views/admin/        # 管理后台：商品、分类、SKU、库存、订单、售后
-│   ├── src/router/             # 路由与登录守卫
-│   ├── src/stores/             # Pinia 认证状态
-│   └── vite.config.js          # /api 代理到 localhost:8080
-└── docs/                       # 设计、数据库、API、测试与部署
+├── pom.xml                         # 聚合父 POM，packaging=pom
+├── mall-common/
+│   ├── mall-common-core/           # Result、错误码、业务异常
+│   └── mall-common-web/            # Servlet/Web、安全、全局异常、OpenAPI
+├── mall-api/
+│   ├── mall-api-user/              # UserQueryApi、UserAddressQueryApi
+│   ├── mall-api-product/           # ProductSkuQueryApi、ProductSpuQueryApi
+│   ├── mall-api-inventory/         # InventoryStockApi
+│   ├── mall-api-trade/             # CartCheckoutApi、OrderPaymentApi 等
+│   └── mall-api-payment/           # PaymentRefundApi
+├── mall-user/                      # 用户、RBAC、JWT、收货地址
+├── mall-product/                   # 分类、品牌、SPU/SKU、规格、商品缓存
+├── mall-inventory/                 # 库存、库存流水、售后退补
+├── mall-trade/                     # 购物车 + 订单 + 发货/确认收货
+├── mall-payment/                   # 模拟支付与退款
+├── mall-aftersale/                 # 整单售后、审核与退货退款
+├── mall-content/                   # 商品收藏 + 商品评价
+├── mall-app/                       # 唯一启动器、安全/MyBatis/Redis/MQ 配置、Flyway、测试
+│   ├── src/main/java/com/mallagent/MallAgentApplication.java
+│   ├── src/main/resources/application.yml
+│   ├── src/main/resources/db/migration/   # Flyway V1–V16
+│   └── src/test/java/com/mallagent/       # 现有 168 个测试
+├── Dockerfile                      # 多模块后端多阶段镜像
+├── docker-compose.yml              # MySQL、Redis、RabbitMQ、后端、前端
+├── scripts/                        # Windows 一键启停、演示数据、Phase 基线脚本
+├── frontend/                       # Vue 3 + Vite 前端
+├── k8s/                            # Kubernetes 部署清单
+└── docs/                           # 设计、数据库、API、测试与部署
 ```
 
-模块是 `com.mallagent.*` 包边界，不是 Maven 子模块；跨模块只通过对方 `api` 包交互。
+Phase 1 仍是**一个 Spring 上下文、一个数据库、一个可执行 JAR**。`mall-api-*` 是本地 Java 契约，不是 Feign；跨模块只通过契约接口和 DTO 交互，禁止引用其他模块的 Mapper/Entity/Service 实现。
 
 ## 环境要求
 
@@ -287,7 +275,7 @@ npm run build
 最近一次验收结果：
 
 ```text
-后端：Tests run: 167, Failures: 0, Errors: 0, Skipped: 0
+后端：Tests run: 168, Failures: 0, Errors: 0, Skipped: 0
 前端：4 个测试文件、13 个 Vitest 测试通过
 前端：npm run build 成功
 Docker：5 个服务全部 healthy，Flyway V16
