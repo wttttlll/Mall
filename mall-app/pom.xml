@@ -25,6 +25,26 @@
             <artifactId>mall-common-web</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-api-user</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-api-product</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-api-inventory</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-api-trade</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.mallagent</groupId>
+            <artifactId>mall-api-payment</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
         </dependency>

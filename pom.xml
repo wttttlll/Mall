@@ -20,6 +20,7 @@
 
     <modules>
         <module>mall-common</module>
+        <module>mall-api</module>
         <module>mall-app</module>
     </modules>
 

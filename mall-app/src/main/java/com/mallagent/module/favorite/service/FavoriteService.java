@@ -12,7 +12,6 @@ import com.mallagent.module.favorite.error.FavoriteErrorCode;
 import com.mallagent.module.favorite.mapper.UserFavoriteMapper;
 import com.mallagent.module.product.api.ProductSpuQueryApi;
 import com.mallagent.module.product.api.dto.SpuSnapshot;
-import com.mallagent.module.product.enums.ProductStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -88,7 +87,7 @@ public class FavoriteService {
         Long safeSpuId = requireSpuId(spuId);
         SpuSnapshot product = productSpuQueryApi.findSpu(safeSpuId)
                 .orElseThrow(() -> new BusinessException(FavoriteErrorCode.FAVORITE_PRODUCT_UNAVAILABLE));
-        if (!ProductStatus.ON_SHELF.name().equals(product.status())) {
+        if (!product.onShelf()) {
             throw new BusinessException(FavoriteErrorCode.FAVORITE_PRODUCT_UNAVAILABLE);
         }
 
@@ -135,7 +134,7 @@ public class FavoriteService {
                     favorite.getCreatedAt()
             );
         }
-        boolean available = ProductStatus.ON_SHELF.name().equals(product.status());
+        boolean available = product.onShelf();
         return new FavoriteResponse(
                 favorite.getSpuId(),
                 product.name(),
