@@ -65,11 +65,15 @@ public class GatewayAuthFilter implements GlobalFilter, Ordered {
                         return Mono.error(new GatewayAuthException(HttpStatus.UNAUTHORIZED,
                                 10001, "Token 已失效"));
                     }
-                    return tokenVersionService.isCurrent(claims.userId(), claims.tokenVersion())
-                            .flatMap(current -> Boolean.TRUE.equals(current)
-                                    ? chain.filter(exchange)
-                                    : Mono.error(new GatewayAuthException(HttpStatus.UNAUTHORIZED,
-                                    10001, "Token 已失效")));
+                    boolean highRisk = request.getURI().getPath().startsWith("/api/v1/admin/");
+                    Mono<Boolean> versionCheck = highRisk
+                            ? tokenVersionService.isCurrentAuthoritative(
+                                    claims.userId(), claims.tokenVersion())
+                            : tokenVersionService.isCurrent(claims.userId(), claims.tokenVersion());
+                    return versionCheck.flatMap(current -> Boolean.TRUE.equals(current)
+                            ? chain.filter(exchange)
+                            : Mono.error(new GatewayAuthException(HttpStatus.UNAUTHORIZED,
+                            10001, "Token 已失效")));
                 });
     }
 

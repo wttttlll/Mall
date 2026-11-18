@@ -1,4 +1,4 @@
-package com.mallagent.integration;
+package com.mallagent.product.integration;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 逻辑删除循环回归：创建 -> 删除 -> 同业务键重建 -> 再次删除。
  */
-class ProductLogicalDeleteCycleTest extends AbstractProductIntegrationTest {
+class ProductLogicalDeleteCycleTest extends AbstractProductServiceIntegrationTest {
 
     @Test
     @DisplayName("分类支持多次删除与同业务键重建")

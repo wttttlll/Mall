@@ -43,8 +43,7 @@ abstract class AbstractCartIntegrationTest extends AbstractProductIntegrationTes
         Long spuId = createSpu(adminToken, "购物车商品-" + suffix, categoryId, brandId,
                 "https://example.com/cart-main-" + suffix + ".png");
         Long skuId = createSku(adminToken, spuId, "CART-SKU-" + suffix, price, java.util.List.of());
-        MvcResult published = publish(adminToken, spuId);
-        org.assertj.core.api.Assertions.assertThat(published.getResponse().getStatus()).isEqualTo(200);
+        publish(adminToken, spuId);
         return new ProductFixture(spuId, skuId, categoryId, brandId);
     }
 

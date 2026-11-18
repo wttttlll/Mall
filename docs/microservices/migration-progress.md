@@ -7,6 +7,7 @@
 > Phase 1 完成 tag：`phase1-complete-2026-11-18`
 > Phase 2 完成 tag：`phase2-complete-2026-11-18`
 > Phase 3 完成 tag：`phase3-complete-2026-11-18`
+> Phase 4 完成 tag：`phase4-complete-2026-11-18`
 > 规则：每个阶段通过验收后才能进入下一阶段；测试与压测结果必须真实，禁止编造。
 
 ---
@@ -19,7 +20,7 @@
 | Phase 1 | 多 Maven 模块化，仍单 JAR | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 3 节 |
 | Phase 2 | Gateway + Nacos，单体在后 | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 4 节 |
 | Phase 3 | 拆分 user/auth（RS256 + Redis 版本） | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 5 节 |
-| Phase 4 | 拆分 product | ⬜ 未开始 | - | - |
+| Phase 4 | 拆分 product | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 6 节 |
 | Phase 5 | 拆分 inventory + Saga | ⬜ 未开始 | - | - |
 | Phase 6 | 拆分 trade（cart + order） | ⬜ 未开始 | - | - |
 | Phase 7 | 拆分 payment | ⬜ 未开始 | - | - |
@@ -293,7 +294,75 @@
 
 ---
 
-## 6. 变更记录
+## 6. Phase 4 记录（2026-11-18，product）
+
+### 6.1 目标与范围
+
+- 拆分 `mall-product` 独立服务、`mall_product` schema、Flyway 和账号。
+- 商品查询契约 Feign 化；Gateway 商品路由。
+- 商品与库存数据归属分离；商品写不做跨服务事务。
+- 不拆库存/交易/支付/售后/内容；不引入 ES/新业务。
+
+### 6.2 完成项
+
+| 项 | 结果 |
+| --- | --- |
+| `mall-product-service` 独立 JAR | ✅ |
+| Nacos `mall-product` | ✅ |
+| `mall_product` schema + 账号 | ✅ 8 张商品表 |
+| Flyway V1–V3 | ✅ 空库执行 |
+| 商品 API 迁移 | ✅ 分类/品牌/SPU/SKU/规格/上下架 |
+| Feign SKU/SPU 查询 | ✅ 单条/批量，上限 200 |
+| 商品内部接口认证 | ✅ target + caller 白名单 |
+| 商品服务 JWT/token_version | ✅ 公钥、独立校验、管理端权威 |
+| Gateway 路由 | ✅ product 公开/管理；reviews 仍 app |
+| 商品缓存 | ✅ 商品服务独占；写后失效；下单不依赖缓存 |
+| 库存归属 | ✅ stock 仍在 app；无重复库存字段 |
+| 订单价格/快照 | ✅ 实时校验 + 快照 |
+| 测试 | ✅ 192 全绿 |
+| 专用库 E2E | ✅ 商品/用户/交易全链路 |
+| 超时 E2E | ✅ |
+| 故障恢复 | ✅ product/DB/Redis/Nacos/Gateway/app |
+| OpenAPI | ✅ 66 零差异 |
+| Compose | ✅ 9 组件 healthy；product 无宿主端口 |
+| 私钥隔离 | ✅ product/gateway/backend 仅 public.pem |
+| 数据迁移/回滚演练 | ✅ 商品 8 表复制/校验/反向 |
+| 实际开发数据切换 | ⛔ 未执行，待全部服务拆分 |
+
+### 6.3 测试与环境
+
+- `mvn clean verify`：192 tests。
+- `mall-app` 135、`mall-product-service` 25、`mall-user-service` 13、`mall-gateway` 9、`mall-common-security` 6、`mall-user` 4。
+- 专用库：`mallagent_phase4_e2e`、`mall_user_phase4_e2e`、`mall_product_phase4_e2e`。
+- 前端 13 tests、build 成功。
+
+### 6.4 证据位置
+
+- `docs/microservices/phase4-report.md`
+- `docs/microservices/phase3-review.md`
+- `scripts/baseline/phase4-*.log`
+- `scripts/baseline/openapi-*-phase4.json`
+- `scripts/migration/phase4/`
+
+### 6.5 已知问题
+
+| 问题 | 处理 |
+| --- | --- |
+| 实际开发商品数据未迁移 | 全部服务拆分后统一迁移 |
+| 订单事务内商品/地址 Feign | Phase 5 前置重构 |
+| 商品 DB 不可用返回 500 | 统一异常映射改 503 |
+| HMAC 共享密钥 | 部署阶段独立密钥 + nonce 重放缓存 |
+| K8s 未适配 | 统一部署阶段 |
+
+### 6.6 回滚
+
+- 代码：`phase3-complete-2026-11-18`。
+- 部署：Gateway 商品路由回 `lb://mall-app`；停止 product。
+- 数据：旧库商品表保留；必要时执行 `migrate-product.ps1 -Action Rollback`。
+
+---
+
+## 7. 变更记录
 
 | 日期 | 阶段 | 变更 |
 | --- | --- | --- |
@@ -301,3 +370,5 @@
 | 2026-11-18 | Phase 1 | 完成 Maven 多模块化；提取 common/api/8 业务模块；168 测试、OpenAPI、E2E、Docker Compose 验收通过 |
 | 2026-11-18 | Phase 2 | 完成 Gateway + Nacos 3.0.3；177 测试、OpenAPI、经 Gateway E2E、故障恢复、Docker Compose 验收通过 |
 | 2026-11-18 | Phase 3 | 完成 user/auth 拆分、RS256、Redis 权限版本、Feign 服务身份；188 测试、66 路径 OpenAPI、专用库 E2E、故障恢复、Compose 通过；实际数据切换待确认 |
+| 2026-11-18 | Phase 3 补充 | 修复权限版本回写竞态、管理端权威校验、服务令牌 target/allowlist；前端 13/13、build 成功；后端 192 |
+| 2026-11-18 | Phase 4 | 完成 product 拆分、8 表 schema、Feign、Gateway 路由；192 测试、66 路径 OpenAPI、专用库 E2E/故障/Compose 通过；实际数据迁移待统一执行 |

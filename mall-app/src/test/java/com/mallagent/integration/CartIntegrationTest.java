@@ -120,7 +120,7 @@ class CartIntegrationTest extends AbstractCartIntegrationTest {
         TokenPair admin = adminLogin();
         CartUser user = registerCartUser();
         ProductFixture product = createPublishedProduct(admin.accessToken(), "10.00");
-        assertThat(offShelf(admin.accessToken(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
+        offShelf(admin.accessToken(), product.spuId());
 
         MvcResult result = addCartItem(user.token(), UUID.randomUUID().toString(), product.skuId(), 1);
 
@@ -185,17 +185,9 @@ class CartIntegrationTest extends AbstractCartIntegrationTest {
         ProductFixture product = createPublishedProduct(admin.accessToken(), "88.80");
         addCartItem(user.token(), UUID.randomUUID().toString(), product.skuId(), 1);
 
-        assertThat(offShelf(admin.accessToken(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
-        MvcResult updated = putJson("/api/v1/admin/product/spus/" + product.spuId()
-                        + "/skus/" + product.skuId(),
-                Map.of("price", new BigDecimal("99.90"),
-                        "marketPrice", new BigDecimal("199.00"),
-                        "imageUrl", "https://example.com/sku.png",
-                        "specValueIds", List.of(),
-                        "status", 1),
-                admin.accessToken());
-        assertThat(updated.getResponse().getStatus()).isEqualTo(200);
-        assertThat(publish(admin.accessToken(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
+        offShelf(admin.accessToken(), product.spuId());
+        com.mallagent.support.TestProductCatalog.updatePrice(product.skuId(), "99.90");
+        publish(admin.accessToken(), product.spuId());
 
         JsonNode cart = cart(user.token());
         JsonNode item = itemBySku(cart.path("data"), product.skuId());
@@ -212,7 +204,7 @@ class CartIntegrationTest extends AbstractCartIntegrationTest {
         ProductFixture product = createPublishedProduct(admin.accessToken(), "10.00");
         addCartItem(user.token(), UUID.randomUUID().toString(), product.skuId(), 2);
 
-        assertThat(offShelf(admin.accessToken(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
+        offShelf(admin.accessToken(), product.spuId());
 
         JsonNode cart = cart(user.token());
         JsonNode item = itemBySku(cart.path("data"), product.skuId());
@@ -233,10 +225,8 @@ class CartIntegrationTest extends AbstractCartIntegrationTest {
         ProductFixture product = createPublishedProduct(admin.accessToken(), "10.00");
         addCartItem(user.token(), UUID.randomUUID().toString(), product.skuId(), 1);
 
-        assertThat(offShelf(admin.accessToken(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
-        MvcResult deleted = deleteJson("/api/v1/admin/product/spus/" + product.spuId()
-                + "/skus/" + product.skuId(), admin.accessToken());
-        assertThat(deleted.getResponse().getStatus()).isEqualTo(200);
+        offShelf(admin.accessToken(), product.spuId());
+        com.mallagent.support.TestProductCatalog.removeSku(product.skuId());
 
         JsonNode cart = cart(user.token());
         JsonNode item = itemBySku(cart.path("data"), product.skuId());
@@ -295,7 +285,7 @@ class CartIntegrationTest extends AbstractCartIntegrationTest {
         String key = UUID.randomUUID().toString();
         addCartItem(user.token(), key, product.skuId(), 2);
 
-        assertThat(offShelf(admin.accessToken(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
+        offShelf(admin.accessToken(), product.spuId());
 
         MvcResult retry = addCartItem(user.token(), key, product.skuId(), 2);
 

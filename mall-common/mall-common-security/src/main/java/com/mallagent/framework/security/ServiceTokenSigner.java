@@ -3,7 +3,6 @@ package com.mallagent.framework.security;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
@@ -11,7 +10,8 @@ import java.util.UUID;
 /**
  * 服务间短时 HMAC Token 签发器。
  *
- * <p>格式：caller|timestamp|nonce|base64url(HMAC-SHA256(secret, caller|timestamp|nonce))。</p>
+ * <p>格式：caller|target|timestamp|nonce|base64url(HMAC-SHA256(secret, caller|target|timestamp|nonce))。
+ * target 绑定目标服务，避免一个服务的内部令牌被直接重放到另一个服务。</p>
  */
 public class ServiceTokenSigner {
 
@@ -28,10 +28,13 @@ public class ServiceTokenSigner {
         }
     }
 
-    public String sign(String caller) {
+    public String sign(String caller, String target) {
+        if (caller == null || caller.isBlank() || target == null || target.isBlank()) {
+            throw new IllegalArgumentException("服务 Token 必须包含调用方和目标服务");
+        }
         long timestamp = Instant.now().getEpochSecond();
         String nonce = UUID.randomUUID().toString().replace("-", "");
-        String payload = caller + "|" + timestamp + "|" + nonce;
+        String payload = caller + "|" + target + "|" + timestamp + "|" + nonce;
         return payload + "|" + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(hmac(payload));
     }

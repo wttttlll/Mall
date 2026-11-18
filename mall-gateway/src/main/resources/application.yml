@@ -72,6 +72,19 @@ spring:
               uri: lb://mall-user
               predicates:
                 - Path=/api/v1/admin/permissions/**
+            # 评价仍属于 mall-app/content；必须排在商品通配路由之前。
+            - id: mall-app-product-reviews
+              uri: lb://mall-app
+              predicates:
+                - Path=/api/v1/products/*/reviews
+            - id: mall-product-admin
+              uri: lb://mall-product
+              predicates:
+                - Path=/api/v1/admin/product/**
+            - id: mall-product-public
+              uri: lb://mall-product
+              predicates:
+                - Path=/api/v1/products/**
             - id: mall-app-api
               uri: lb://mall-app
               predicates:

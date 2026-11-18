@@ -58,10 +58,6 @@
         </dependency>
         <dependency>
             <groupId>com.mallagent</groupId>
-            <artifactId>mall-product</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.mallagent</groupId>
             <artifactId>mall-inventory</artifactId>
         </dependency>
         <dependency>

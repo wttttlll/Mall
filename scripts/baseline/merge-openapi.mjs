@@ -1,23 +1,23 @@
 import fs from 'node:fs'
 
-const [firstPath, secondPath, outputPath] = process.argv.slice(2)
-if (!firstPath || !secondPath || !outputPath) {
-  console.error('usage: node merge-openapi.mjs <a.json> <b.json> <out.json>')
+const inputs = process.argv.slice(2)
+if (inputs.length < 3) {
+  console.error('usage: node merge-openapi.mjs <a.json> <b.json> [more.json...] <out.json>')
   process.exit(2)
 }
-
-const first = JSON.parse(fs.readFileSync(firstPath, 'utf8'))
-const second = JSON.parse(fs.readFileSync(secondPath, 'utf8'))
+const outputPath = inputs.pop()
+const docs = inputs.map((path) => JSON.parse(fs.readFileSync(path, 'utf8')))
+const first = docs[0]
 const merged = {
-  openapi: first.openapi || second.openapi,
-  info: first.info || second.info,
+  openapi: docs.map((doc) => doc.openapi).find(Boolean),
+  info: first.info,
   paths: {},
   components: { schemas: {} }
 }
 
 const duplicates = []
 const schemaConflicts = []
-for (const doc of [first, second]) {
+for (const doc of docs) {
   for (const [path, item] of Object.entries(doc.paths || {})) {
     if (path.startsWith('/internal/')) continue
     if (merged.paths[path]) duplicates.push(path)

@@ -1,4 +1,4 @@
-package com.mallagent.integration;
+package com.mallagent.product.integration;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,7 +15,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ProductSpuSkuIntegrationTest extends AbstractProductIntegrationTest {
+class ProductSpuSkuIntegrationTest extends AbstractProductServiceIntegrationTest {
 
     @Autowired
     private ProductSkuSpecMapper skuSpecMapper;

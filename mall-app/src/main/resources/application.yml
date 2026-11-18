@@ -148,6 +148,8 @@ mallagent:
   internal:
     token-secret: ${MALL_INTERNAL_TOKEN_SECRET:}
     max-clock-skew: ${MALL_INTERNAL_CLOCK_SKEW:5m}
+    # mall-app 不提供 /internal 接口；保留空白名单，任何内部调用都拒绝。
+    allowed-callers: ${MALL_INTERNAL_ALLOWED_CALLERS:}
   product:
     cache:
       category-tree-ttl: 1h

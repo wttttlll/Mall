@@ -4,12 +4,15 @@ import com.mallagent.framework.security.AuthKeys;
 import com.mallagent.framework.security.ServiceTokenSigner;
 import com.mallagent.gateway.web.GatewayAuthException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Gateway 权限版本/黑名单校验。Redis 只做缓存；未命中通过 mall-user 内省回源。
@@ -17,6 +20,19 @@ import java.time.Duration;
 public class ReactiveTokenVersionService {
 
     private static final Duration CACHE_TTL = Duration.ofMinutes(10);
+    private static final RedisScript<Long> MONOTONIC_SET = new DefaultRedisScript<>("""
+            local current = redis.call('GET', KEYS[1])
+            if current then
+              local n = tonumber(current)
+              if n == nil then
+                redis.call('DEL', KEYS[1])
+              elseif n >= tonumber(ARGV[1]) then
+                return 0
+              end
+            end
+            redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+            return 1
+            """, Long.class);
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final WebClient webClient;
@@ -51,16 +67,22 @@ public class ReactiveTokenVersionService {
                 .switchIfEmpty(introspect(userId, tokenVersion));
     }
 
+    /**
+     * 高敏感管理接口使用：跳过缓存，直接回源用户服务权威版本。
+     */
+    public Mono<Boolean> isCurrentAuthoritative(Long userId, int tokenVersion) {
+        return introspect(userId, tokenVersion);
+    }
+
     private Mono<Boolean> introspect(Long userId, int tokenVersion) {
         return webClient.get()
                 .uri("/internal/auth/version/{userId}", userId)
-                .header(ServiceTokenSigner.HEADER, serviceTokenSigner.sign("mall-gateway"))
+                .header(ServiceTokenSigner.HEADER,
+                        serviceTokenSigner.sign("mall-gateway", "mall-user"))
                 .retrieve()
                 .bodyToMono(TokenVersionResponse.class)
                 .timeout(Duration.ofSeconds(3))
-                .flatMap(response -> redisTemplate.opsForValue()
-                        .set(AuthKeys.TOKEN_VERSION_PREFIX + userId,
-                                String.valueOf(response.version()), CACHE_TTL)
+                .flatMap(response -> setMonotonic(userId, response.version())
                         .onErrorResume(ignored -> Mono.empty())
                         .thenReturn(response.version() == tokenVersion))
                 .onErrorMap(WebClientResponseException.NotFound.class,
@@ -69,6 +91,13 @@ public class ReactiveTokenVersionService {
                 .onErrorMap(ex -> ex instanceof GatewayAuthException ? ex
                         : new GatewayAuthException(HttpStatus.SERVICE_UNAVAILABLE,
                         10503, "用户服务暂不可用", ex));
+    }
+
+    private Mono<Long> setMonotonic(Long userId, int version) {
+        return redisTemplate.execute(MONOTONIC_SET,
+                        List.of(AuthKeys.TOKEN_VERSION_PREFIX + userId),
+                        List.of(String.valueOf(version), String.valueOf(CACHE_TTL.toMillis())))
+                .next();
     }
 
     public record TokenVersionResponse(int version) {

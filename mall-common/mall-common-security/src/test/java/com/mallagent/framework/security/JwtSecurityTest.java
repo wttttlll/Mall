@@ -78,9 +78,11 @@ class JwtSecurityTest {
         internal.setTokenSecret("test-internal-secret-0123456789abcdef");
         ServiceTokenSigner signer = new ServiceTokenSigner(internal);
         ServiceTokenVerifier verifier = new ServiceTokenVerifier(internal);
-        String token = signer.sign("mall-app");
-        assertThat(verifier.verify(token)).isEqualTo("mall-app");
-        assertThatThrownBy(() -> verifier.verify(token + "x"))
+        String token = signer.sign("mall-app", "mall-user");
+        assertThat(verifier.verify(token, "mall-user")).isEqualTo("mall-app");
+        assertThatThrownBy(() -> verifier.verify(token, "mall-product"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> verifier.verify(token + "x", "mall-user"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

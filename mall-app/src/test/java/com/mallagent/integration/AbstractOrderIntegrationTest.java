@@ -65,7 +65,7 @@ abstract class AbstractOrderIntegrationTest extends AbstractInventoryIntegration
         Long spuId = createSpu(adminToken, "order-spu-" + suffix, categoryId, null,
                 "https://example.com/order-main-" + suffix + ".png");
         Long skuId = createSku(adminToken, spuId, "ORDER-SKU-" + suffix, price, List.of());
-        assertThat(publish(adminToken, spuId).getResponse().getStatus()).isEqualTo(200);
+        publish(adminToken, spuId);
         adjustDirect("order-seed-" + UUID.randomUUID(), skuId, stock, "初始库存");
         return new OrderProduct(spuId, skuId);
     }
@@ -119,15 +119,8 @@ abstract class AbstractOrderIntegrationTest extends AbstractInventoryIntegration
         return body(result).path("data").path("orderNo").asText();
     }
 
-    protected void updatePrice(String adminToken, OrderProduct product, String price) throws Exception {
-        assertThat(offShelf(adminToken, product.spuId()).getResponse().getStatus()).isEqualTo(200);
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("price", new BigDecimal(price));
-        body.put("specValueIds", List.of());
-        MvcResult updated = putJson("/api/v1/admin/product/spus/" + product.spuId()
-                + "/skus/" + product.skuId(), body, adminToken);
-        assertThat(updated.getResponse().getStatus()).isEqualTo(200);
-        assertThat(publish(adminToken, product.spuId()).getResponse().getStatus()).isEqualTo(200);
+    protected void updatePrice(String adminToken, OrderProduct product, String price) {
+        com.mallagent.support.TestProductCatalog.updatePrice(product.skuId(), price);
     }
 
     protected OrderInfo order(String orderNo) {

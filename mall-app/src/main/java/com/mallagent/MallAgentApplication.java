@@ -13,7 +13,10 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  */
 @SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
 @ConfigurationPropertiesScan("com.mallagent")
-@EnableFeignClients(basePackages = "com.mallagent.module.user.api")
+@EnableFeignClients(basePackages = {
+        "com.mallagent.module.user.api",
+        "com.mallagent.module.product.api"
+})
 public class MallAgentApplication {
 
     public static void main(String[] args) {

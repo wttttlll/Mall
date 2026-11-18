@@ -64,7 +64,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 filterChain.doFilter(request, response);
                 return;
             }
-            if (!tokenVersionService.isCurrent(claims.userId(), claims.tokenVersion())) {
+            boolean highRisk = request.getRequestURI().startsWith("/api/v1/admin/");
+            boolean versionCurrent = highRisk
+                    ? tokenVersionService.isCurrentAuthoritative(claims.userId(), claims.tokenVersion())
+                    : tokenVersionService.isCurrent(claims.userId(), claims.tokenVersion());
+            if (!versionCurrent) {
                 filterChain.doFilter(request, response);
                 return;
             }

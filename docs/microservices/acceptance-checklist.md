@@ -184,43 +184,56 @@ docker compose logs gateway | grep -i trace
 
 ---
 
-## 4. Phase 4：product 服务（未开始）
+## 4. Phase 4：product 服务（2026-11-18 已完成）
 
 ### 4.1 功能
 
-- [ ] 商品分类树/列表/详情/公开评价路径正常。
-- [ ] 管理端分类/品牌/SPU/SKU/规格/上下架/草稿正常。
-- [ ] 商品缓存（分类树、详情）命中/失效/TTL 正常。
-- [ ] 购物车、库存管理、下单读取商品价格正常。
-- [ ] 商品不存在/下架/分类禁用/品牌禁用错误码与基线一致。
+- [x] 商品分类树/列表/详情/公开评价路径正常（E2E + 商品测试）。
+- [x] 管理端分类/品牌/SPU/SKU/规格/上下架/草稿正常（商品测试 + E2E）。
+- [x] 商品缓存（分类树、详情）命中/失效/TTL 正常（商品测试）。
+- [x] 购物车、库存管理、下单读取商品价格正常（mall-app 测试 + E2E）。
+- [x] 商品不存在/下架/分类禁用/品牌禁用错误码与基线一致（商品测试）。
+- [x] 商品改价后购物车/订单使用新价格；历史订单使用快照。
+- [x] 商品下架后历史订单详情仍可访问；商品服务停止时订单详情 200。
 
 ### 4.2 契约
 
-- [ ] `ProductSkuQueryApi` 契约测试：本地实现与 Feign 响应一致。
-- [ ] `ProductSpuQueryApi` 契约测试通过。
-- [ ] OpenAPI 商品部分 diff 为空。
-- [ ] 商品服务只访问 `mall_product`。
+- [x] `ProductSkuQueryApi` 契约测试：商品实现 + mall-app Feign Adapter 测试。
+- [x] `ProductSpuQueryApi` 契约测试通过。
+- [x] OpenAPI 三服务合并 66 路径零差异。
+- [x] 商品服务只访问 `mall_product`；反向访问实测 1142。
+- [x] 商品内部接口 target/caller 白名单；批量上限 200。
+- [x] 普通用户商品管理端 403；匿名公开商品 200。
 
 ### 4.3 数据
 
-- [ ] 8 张表复制完成；行数/MAX(id)/约束一致。
-- [ ] 生成列唯一索引存在且行为正确（逻辑删除后可重建同业务键）。
-- [ ] 旧库商品表无新写入。
-- [ ] 演示商品脚本可重复执行。
+- [x] 8 张表复制演练完成；行数/价格精度/孤儿检查一致。
+- [x] 生成列唯一索引存在且行为正确（商品逻辑删除测试）。
+- [x] 旧库商品表未作为新商品写来源；商品写路由到 `mall-product`。
+- [x] 演示商品脚本可重复执行；实际商品数据迁移待统一执行。
+- [x] 商品与库存无重复库存字段；商品服务不写库存.
 
 ### 4.4 命令
 
 ```bash
-curl -fsS http://localhost:8080/api/v1/products
-curl -fsS http://localhost:8080/api/v1/products/categories/tree
+curl -fsS http://127.0.0.1:18082/api/v1/products
+curl -fsS http://127.0.0.1:18082/api/v1/products/categories/tree
 # 管理端需登录 token
-curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:8080/api/v1/admin/product/spus
+curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:18082/api/v1/admin/product/spus
 ```
 
-### 4.5 风险/回滚
+### 4.5 实测证据
 
-- 风险：Feign 行为差异、缓存 Key 冲突、生成列遗漏。
-- 回滚：网关切回单体商品路由；单体切回本地实现；反向复制增量。
+- `mvn clean verify`：192 tests。
+- 专用库 E2E：商品/用户/交易全链路；超时 E2E 通过。
+- 故障：商品停止/暂停/恢复、商品 DB 停止、Redis、Nacos、Gateway/backend 重启。
+- Compose：9 组件 healthy；product 只挂载 public.pem。
+- OpenAPI：66 路径零差异。
+
+### 4.6 风险/回滚
+
+- 风险：Feign 行为差异、缓存 Key 冲突、生成列遗漏、订单事务内远程调用。
+- 回滚：Gateway 商品路由切回 `lb://mall-app`；停止 product；旧库商品表保留；必要时执行 `migrate-product.ps1 -Action Rollback`。
 
 ---
 
@@ -563,11 +576,11 @@ kubectl rollout status deployment/mall-gateway -n mallagent
 | `AuthFlowIntegrationTest` | user | 用户服务认证链路 | [x] |
 | `RbacAdminIntegrationTest` | user | RBAC 管理链路 | [x] |
 | `AddressIntegrationTest` | user | 地址 CRUD/默认地址 | [x] |
-| `ProductCategoryBrandIntegrationTest` | product | 分类/品牌链路 | [ ] |
-| `ProductSpuSkuIntegrationTest` | product | SPU/SKU/规格链路 | [ ] |
-| `ProductLogicalDeleteCycleTest` | product | 逻辑删除/唯一索引 | [ ] |
-| `ProductPermissionIntegrationTest` | product + user/gateway | 权限注解 + 跨服务 403 | [ ] |
-| `ProductSkuQueryApiIntegrationTest` | product | Feign 契约测试 | [ ] |
+| `ProductCategoryBrandIntegrationTest` | product | 分类/品牌链路 | [x] |
+| `ProductSpuSkuIntegrationTest` | product | SPU/SKU/规格链路 | [x] |
+| `ProductLogicalDeleteCycleTest` | product | 逻辑删除/唯一索引 | [x] |
+| `ProductPermissionIntegrationTest` | product + user/gateway | 权限注解 + 跨服务 403 | [x] |
+| `ProductSkuQueryApiIntegrationTest` | product | 服务实现 + Feign 契约 | [x] |
 | `CartIntegrationTest` | trade | 购物车链路 | [ ] |
 | `CartConcurrencyIntegrationTest` | trade | 并发添加 | [ ] |
 | `CartItemLimitIntegrationTest` | trade | 条目上限 | [ ] |

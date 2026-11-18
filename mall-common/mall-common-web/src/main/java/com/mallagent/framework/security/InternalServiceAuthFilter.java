@@ -28,10 +28,18 @@ public class InternalServiceAuthFilter extends OncePerRequestFilter {
 
     private final ServiceTokenVerifier verifier;
     private final ObjectMapper objectMapper;
+    private final InternalAuthProperties properties;
+    private final String serviceName;
 
-    public InternalServiceAuthFilter(ServiceTokenVerifier verifier, ObjectMapper objectMapper) {
+    public InternalServiceAuthFilter(ServiceTokenVerifier verifier,
+                                     ObjectMapper objectMapper,
+                                     InternalAuthProperties properties,
+                                     @org.springframework.beans.factory.annotation.Value(
+                                             "${spring.application.name:unknown}") String serviceName) {
         this.verifier = verifier;
         this.objectMapper = objectMapper;
+        this.properties = properties;
+        this.serviceName = serviceName;
     }
 
     @Override
@@ -44,7 +52,10 @@ public class InternalServiceAuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         try {
-            String caller = verifier.verify(request.getHeader(ServiceTokenSigner.HEADER));
+            String caller = verifier.verify(request.getHeader(ServiceTokenSigner.HEADER), serviceName);
+            if (!properties.getAllowedCallers().contains(caller)) {
+                throw new IllegalArgumentException("调用方服务不在白名单");
+            }
             request.setAttribute("internalCallerService", caller);
         } catch (IllegalArgumentException ex) {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);

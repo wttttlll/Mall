@@ -11,6 +11,7 @@ COPY mall-api ./mall-api
 COPY mall-user ./mall-user
 COPY mall-user-service ./mall-user-service
 COPY mall-product ./mall-product
+COPY mall-product-service ./mall-product-service
 COPY mall-inventory ./mall-inventory
 COPY mall-trade ./mall-trade
 COPY mall-payment ./mall-payment

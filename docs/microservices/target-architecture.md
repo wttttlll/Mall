@@ -328,7 +328,7 @@ com.mallagent.api.product
 | 1 | `/api/v1/auth/**` | `lb://mall-user` | 注册/登录/刷新/登出 |
 | 2 | `/api/v1/users/me/**` | `lb://mall-user` | 当前用户信息/地址 |
 | 3 | `/api/v1/admin/users/**`、`/api/v1/admin/roles/**`、`/api/v1/admin/permissions/**` | `lb://mall-user` | RBAC 管理 |
-| 4 | `/api/v1/products/*/reviews` | `lb://mall-content` | **必须在商品通配之前** |
+| 4 | `/api/v1/products/*/reviews` | `lb://mall-content`（Phase 4 实际为 `lb://mall-app`） | **必须在商品通配之前** |
 | 5 | `/api/v1/products/**` | `lb://mall-product` | 分类/列表/详情 |
 | 6 | `/api/v1/admin/product/**` | `lb://mall-product` | 商品管理 |
 | 7 | `/api/v1/admin/inventory/**` | `lb://mall-inventory` | 库存管理 |
@@ -547,6 +547,8 @@ spring:
 - 本地 Docker Hub 不可达时只替换 `NACOS_IMAGE`，不改变版本。
 - Gateway 的 Nacos Config starter 会默认带入 Druid，已显式排除；Gateway 不得出现 JDBC/连接池依赖。
 - Phase 2 Gateway 只做路由/Trace/边界清理；Phase 3 Gateway 接管 JWT 校验，并继续做 Trace/边界清理。
+- Phase 4 实际：`mall-product` 已注册并承接商品公开/管理路由；评价仍由 `mall-app` 的 content 模块处理，路由必须先于商品通配。
+- 内部服务令牌必须绑定 `target`，接收服务按 `allowedCallers` 白名单校验；`mall-user` 允许 `mall-app,mall-gateway,mall-product`，`mall-product` 只允许 `mall-app`。
 
 ---
 
@@ -559,10 +561,11 @@ spring:
 | user | GET | `/internal/users/{id}` | 只读 |
 | user | POST | `/internal/users/batch` | 只读批量 |
 | user | GET | `/internal/users/{userId}/addresses/{addressId}` | 只读，校验归属 |
-| product | GET | `/internal/skus/{id}` | 只读 |
-| product | POST | `/internal/skus/batch` | 只读批量 |
-| product | GET | `/internal/spus/{id}` | 只读 |
-| product | POST | `/internal/spus/batch` | 只读批量 |
+| product | GET | `/internal/products/skus/{id}` | 只读 |
+| product | POST | `/internal/products/skus/batch` | 只读批量，上限 200 |
+| product | GET | `/internal/products/spus/{id}` | 只读 |
+| product | POST | `/internal/products/spus/batch` | 只读批量，上限 200 |
+| user | GET | `/internal/auth/version/{userId}` | 只读，token_version 权威值 |
 | inventory | POST | `/internal/stocks/lock` | 幂等，`bizNo=orderNo` |
 | inventory | POST | `/internal/stocks/deduct` | 幂等，`bizNo=orderNo` |
 | inventory | POST | `/internal/stocks/release` | 幂等，`bizNo=orderNo` |

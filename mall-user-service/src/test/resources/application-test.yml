@@ -33,6 +33,7 @@ mallagent:
     init-enabled: true
   internal:
     token-secret: test-internal-secret-0123456789abcdef
+    allowed-callers: mall-app,mall-gateway,mall-product
 
 logging:
   level:

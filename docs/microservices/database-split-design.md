@@ -14,6 +14,7 @@
 4. 现有 Flyway V1–V16 是单库迁移，**原样冻结**；每个服务建立新的 V1 基线，权限种子集中到用户服务。
 5. 数据迁移采用“建 schema → 复制表 → 校验 → 短暂停写 → 增量复制 → 切换 → 观察”的可回滚流程；学习项目接受分钟级停机，不引入 CDC。
 6. 不复制 `flyway_schema_history`；每个 schema 有自己的迁移历史。
+7. **Phase 4 已实现**：`mall_product` schema 和专用账号已启用，商品服务 Flyway V1–V3 在空库执行通过；实际开发商品数据切换未执行，仅在隔离 schema 完成复制/校验/回滚演练。
 
 ---
 
@@ -60,7 +61,10 @@
 | `sys_role_permission` | `UNIQUE(role_id, permission_id)`、`KEY(permission_id)` | V2 |
 | `user_address` | `KEY(user_id)`、`KEY(user_id, is_default)` | V2 |
 
-#### `mall_product`
+#### `mall_product`（Phase 4 已启用）
+
+Phase 4 实际表数 **8 张**；Flyway V1（表/索引）、V2（SKU 唯一索引）、V3（逻辑删除生成列）。商品服务运行账号只能访问 `mall_product`；`mallagent` 运行账号访问商品表实测 1142。迁移脚本在 `scripts/migration/phase4/`，隔离演练 64 SPU/SKU 行数、价格精度、孤儿检查均通过。
+
 
 | 表 | 关键约束 | 迁移来源 |
 | --- | --- | --- |

@@ -4,6 +4,8 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * 服务间认证配置。
@@ -17,4 +19,7 @@ public class InternalAuthProperties {
 
     /** 允许的时钟偏差，默认 5 分钟。 */
     private Duration maxClockSkew = Duration.ofMinutes(5);
+
+    /** 当前服务允许调用的服务名白名单；为空时拒绝所有内部调用。 */
+    private Set<String> allowedCallers = new LinkedHashSet<>();
 }

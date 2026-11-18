@@ -1,4 +1,4 @@
-package com.mallagent.integration;
+package com.mallagent.product.integration;
 
 import com.mallagent.module.product.api.ProductSkuQueryApi;
 import com.mallagent.module.product.api.dto.SkuAvailability;
@@ -11,7 +11,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ProductSkuQueryApiIntegrationTest extends AbstractProductIntegrationTest {
+class ProductSkuQueryApiIntegrationTest extends AbstractProductServiceIntegrationTest {
 
     @Autowired
     private ProductSkuQueryApi productSkuQueryApi;

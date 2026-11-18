@@ -83,8 +83,7 @@ class FavoriteReviewIntegrationTest extends AbstractOrderIntegrationTest {
         OrderProduct product = createOrderProduct(admin.accessToken(), "20.00", 10);
         assertThat(addFavorite(user.token(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
 
-        assertThat(offShelf(admin.accessToken(), product.spuId()).getResponse().getStatus())
-                .isEqualTo(200);
+        offShelf(admin.accessToken(), product.spuId());
 
         JsonNode list = body(getJson("/api/v1/favorites", user.token())).path("data").path("list");
         assertThat(list).hasSize(1);

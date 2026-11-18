@@ -9,6 +9,8 @@ import java.util.Base64;
 
 /**
  * 服务间短时 HMAC Token 校验器。
+ *
+ * <p>校验签名、时间窗口和目标服务绑定；调用方白名单由接收服务的过滤器执行。</p>
  */
 public class ServiceTokenVerifier {
 
@@ -27,18 +29,22 @@ public class ServiceTokenVerifier {
     /**
      * 校验并返回调用方服务名；非法时抛 IllegalArgumentException。
      */
-    public String verify(String token) {
+    public String verify(String token, String expectedTarget) {
         if (token == null) {
             throw new IllegalArgumentException("缺少服务 Token");
         }
         String[] parts = token.split("\\|");
-        if (parts.length != 4) {
+        if (parts.length != 5) {
             throw new IllegalArgumentException("服务 Token 格式不合法");
         }
         String caller = parts[0];
+        String target = parts[1];
+        if (target == null || !target.equals(expectedTarget)) {
+            throw new IllegalArgumentException("服务 Token 目标服务不匹配");
+        }
         long timestamp;
         try {
-            timestamp = Long.parseLong(parts[1]);
+            timestamp = Long.parseLong(parts[2]);
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException("服务 Token 时间戳不合法", ex);
         }
@@ -46,11 +52,11 @@ public class ServiceTokenVerifier {
         if (Math.abs(now - timestamp) > properties.getMaxClockSkew().toSeconds()) {
             throw new IllegalArgumentException("服务 Token 已过期");
         }
-        String payload = caller + "|" + parts[1] + "|" + parts[2];
+        String payload = caller + "|" + target + "|" + parts[2] + "|" + parts[3];
         byte[] expected = hmac(payload);
         byte[] actual;
         try {
-            actual = Base64.getUrlDecoder().decode(parts[3]);
+            actual = Base64.getUrlDecoder().decode(parts[4]);
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("服务 Token 签名不合法", ex);
         }

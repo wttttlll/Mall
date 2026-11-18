@@ -1,6 +1,6 @@
-package com.mallagent.integration;
+package com.mallagent.product.integration;
 
-import com.mallagent.support.TestJwt;
+import com.mallagent.product.support.TestJwt;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -9,7 +9,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ProductPermissionIntegrationTest extends AbstractProductIntegrationTest {
+class ProductPermissionIntegrationTest extends AbstractProductServiceIntegrationTest {
 
     @Test
     void superAdminHasProductRootPermission() {

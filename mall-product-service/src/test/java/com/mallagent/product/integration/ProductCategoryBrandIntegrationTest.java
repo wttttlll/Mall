@@ -1,4 +1,4 @@
-package com.mallagent.integration;
+package com.mallagent.product.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
@@ -9,7 +9,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class ProductCategoryBrandIntegrationTest extends AbstractProductIntegrationTest {
+class ProductCategoryBrandIntegrationTest extends AbstractProductServiceIntegrationTest {
 
     @Test
     void categoryTreeLevelsAndDeleteConstraints() throws Exception {

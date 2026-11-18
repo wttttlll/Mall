@@ -20,7 +20,8 @@ public class ServiceTokenFeignInterceptor implements RequestInterceptor {
 
     @Override
     public void apply(RequestTemplate template) {
-        template.header(ServiceTokenSigner.HEADER, signer.sign("mall-app"));
+        String target = template.feignTarget().name();
+        template.header(ServiceTokenSigner.HEADER, signer.sign("mall-app", target));
         template.header("X-Caller-Service", "mall-app");
         String traceId = MDC.get("traceId");
         if (traceId != null) {

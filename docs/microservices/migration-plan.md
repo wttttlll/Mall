@@ -44,7 +44,7 @@ Phase 0 基线
   -> Phase 1 多模块（单 JAR）
   -> Phase 2 网关 + Nacos（单体在后）
   -> Phase 3 user/auth（2026-11-18 已完成）
-  -> Phase 4 product
+  -> Phase 4 product（2026-11-18 已完成）
   -> Phase 5 inventory + Saga
   -> Phase 6 trade (cart + order)
   -> Phase 7 payment
@@ -269,9 +269,9 @@ Phase 0 基线
 
 ---
 
-## 4. Phase 4：拆分 product（原计划 Phase 3）
+## 4. Phase 4：拆分 product（已完成）
 
-> **顺序已确认**：2026-11-18 技术负责人确认将 user/auth 提前到 Phase 3（已完成，见第 5 节），product 顺延为 Phase 4（尚未开始）。本章保留原 product 方案，编号按实际阶段调整。Phase 3 报告见 [`phase3-report.md`](phase3-report.md)。
+> **顺序已确认并执行**：user/auth 为 Phase 3（已完成），product 为 Phase 4（2026-11-18 已完成）。本章保留原 product 方案；实际结果见 [`phase4-report.md`](phase4-report.md)。
 
 ### 4.1 目标
 

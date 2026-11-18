@@ -152,7 +152,7 @@ class OrderIntegrationTest extends AbstractOrderIntegrationTest {
         OrderProduct product = createOrderProduct(admin.accessToken(), "20.00", 10);
         Long addressId = createAddress(user.token());
         assertThat(addCartItem(user.token(), product.skuId(), 1).getResponse().getStatus()).isEqualTo(200);
-        assertThat(offShelf(admin.accessToken(), product.spuId()).getResponse().getStatus()).isEqualTo(200);
+        offShelf(admin.accessToken(), product.spuId());
 
         MvcResult result = createOrder(user.token(), "order-" + UUID.randomUUID(), addressId);
 

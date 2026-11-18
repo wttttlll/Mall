@@ -279,8 +279,8 @@ WHERE order_no = ?
 - Phase 0：基线、版本烟测、文档（本次）。
 - Phase 1：多模块化，仍单 JAR。
 - Phase 2：Gateway + Nacos，单体在后。
-- Phase 3：user/auth（RS256 + Redis 版本）——2026-11-18 技术负责人调整并已完成。
-- Phase 4：product。
+- Phase 3：user/auth（RS256 + Redis 版本）——2026-11-18 已完成。
+- Phase 4：product——2026-11-18 已完成。
 - Phase 5：inventory + Saga（最高风险）。
 - Phase 6：trade（cart + order）。
 - Phase 7：payment。
@@ -419,6 +419,33 @@ Client -> Gateway
 
 ---
 
+## 9.3 Phase 4 实施记录（2026-11-18）
+
+| 决策 | 实施 |
+| --- | --- |
+| 商品服务 | 新增 `mall-product-service`，服务名 `mall-product`；商品实现仍在 `mall-product` |
+| 商品数据库 | `mall_product` schema + 专用账号；8 张商品表；Flyway V1–V3 |
+| 商品查询 | `ProductSkuQueryApi`/`ProductSpuQueryApi` 替换为 Feign；批量上限 200 |
+| 库存归属 | `stock_sku`/`stock_flow` 仍在 `mall-app` inventory；商品不持有库存字段 |
+| 商品写事务 | 商品写只涉及本地商品表；无商品/库存共享写事务 |
+| 订单价格 | 下单实时查询商品服务校验价格/上下架；订单保存商品快照 |
+| Gateway | 商品公开/管理路由到 `lb://mall-product`；评价路由到 `lb://mall-app` |
+| 缓存 | 商品服务独占 `mallagent:product:*`；写后删除；下单/购物车不使用展示缓存 |
+| 认证 | 商品服务独立 RS256 + token_version；管理端强制权威版本 |
+| 服务令牌 | target 绑定 + caller 白名单；product 只允许 mall-app |
+| 测试 | 192 全绿；商品测试 25；mall-app 135 |
+| 数据迁移 | 商品复制/校验/回滚隔离演练通过；实际开发数据未切换 |
+| Phase 5 前置 | 订单事务内 Feign 预取、库存 Saga/Outbox 计划已记录 |
+
+### Phase 3 安全补充修复
+
+- 权限版本缓存改为 Lua 单调写入，阻止旧版本晚到覆盖新版本。
+- Gateway/业务服务管理端强制权威 `token_version` 校验。
+- HMAC 服务令牌增加目标服务绑定和调用方白名单。
+- 详见 [`phase3-review.md`](phase3-review.md)。
+
+---
+
 ## 10. 决策后果与待办
 
 | 后果 | 应对 |
@@ -428,7 +455,9 @@ Client -> Gateway
 | Token 变大 | 监控 Header；超过 4 KB 切换内省/权限摘要 |
 | 迟到支付需要退款 | 支付服务增加 `LATE_PAYMENT` 退款原因与对账任务 |
 | Outbox 增加表与发布器 | Phase 5/7/8/10 实现；先单事件灰度 |
-| 7 schema 增加本地资源占用 | Compose profiles；按需启动 |
+| 7 schema 增加本地资源占用 | 已启用 `mall_user`/`mall_product`；其余按需启动 |
+| 服务令牌共享密钥 | 已加 target/allowlist；后续改每服务独立密钥与 nonce 重放缓存 |
+| 订单事务内商品/地址 Feign | Phase 5 交易改造前置：事务外预取 |
 | Gateway 配置键变化 | 使用 `spring.cloud.gateway.server.webflux.routes` |
 | Docker Hub 不可用 | 使用已验证镜像站/离线镜像；记录在 baseline |
 

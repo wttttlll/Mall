@@ -24,6 +24,7 @@
         <module>mall-user</module>
         <module>mall-user-service</module>
         <module>mall-product</module>
+        <module>mall-product-service</module>
         <module>mall-inventory</module>
         <module>mall-trade</module>
         <module>mall-payment</module>

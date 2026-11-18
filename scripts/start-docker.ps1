@@ -53,6 +53,9 @@ if (-not (Get-EnvValue $envValues 'MALL_INTERNAL_TOKEN_SECRET' '')) {
 if (-not (Get-EnvValue $envValues 'MALL_USER_DB_PASSWORD' '')) {
     throw 'MALL_USER_DB_PASSWORD is required in .env.'
 }
+if (-not (Get-EnvValue $envValues 'MALL_PRODUCT_DB_PASSWORD' '')) {
+    throw 'MALL_PRODUCT_DB_PASSWORD is required in .env.'
+}
 
 $backendPort = [int](Get-EnvValue $envValues 'DOCKER_BACKEND_PORT' '8081')
 $managementPort = [int](Get-EnvValue $envValues 'DOCKER_MANAGEMENT_PORT' '8082')
@@ -101,11 +104,11 @@ try {
 }
 
 Write-Host ""
-Write-Host "MallAgent Docker 环境已就绪（Gateway + Nacos + mall-user）" -ForegroundColor Green
+Write-Host "MallAgent Docker 环境已就绪（Gateway + Nacos + mall-user + mall-product）" -ForegroundColor Green
 Write-Host "前端：      http://localhost:$frontendPort"
 Write-Host "Gateway API：http://localhost:$backendPort/api/v1"
 Write-Host "Gateway 健康：http://127.0.0.1:$managementPort/actuator/health/readiness"
 Write-Host "Nacos 控制台：http://localhost:$nacosConsolePort"
 Write-Host "Swagger：   不通过 Gateway 暴露；需要时直接访问容器内 mall-user/mall-app"
 Write-Host "停止：      powershell -ExecutionPolicy Bypass -File .\scripts\stop-docker.ps1"
-Write-Host "日志：      docker compose logs -f gateway backend user frontend nacos"
+Write-Host "日志：      docker compose logs -f gateway backend user product frontend nacos"

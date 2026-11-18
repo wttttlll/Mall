@@ -2,10 +2,14 @@ package com.mallagent.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mallagent.framework.security.TokenVersionResolver;
+import com.mallagent.module.product.api.ProductSkuQueryApi;
+import com.mallagent.module.product.api.ProductSpuQueryApi;
 import com.mallagent.module.user.api.UserAddressQueryApi;
 import com.mallagent.module.user.api.UserQueryApi;
 import com.mallagent.module.user.api.dto.UserBrief;
 import com.mallagent.support.TestJwt;
+import com.mallagent.support.TestProductCatalog;
 import com.mallagent.support.TestUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +64,15 @@ public abstract class AbstractIntegrationTest {
     @MockitoBean
     protected UserAddressQueryApi userAddressQueryApi;
 
+    @MockitoBean
+    protected TokenVersionResolver tokenVersionResolver;
+
+    @MockitoBean
+    protected ProductSkuQueryApi productSkuQueryApi;
+
+    @MockitoBean
+    protected ProductSpuQueryApi productSpuQueryApi;
+
     @DynamicPropertySource
     static void jwtProperties(DynamicPropertyRegistry registry) {
         TestJwt.register(registry);
@@ -79,6 +92,15 @@ public abstract class AbstractIntegrationTest {
         when(userAddressQueryApi.findForUser(anyLong(), anyLong()))
                 .thenAnswer(invocation -> TestUsers.findAddress(
                         invocation.getArgument(0), invocation.getArgument(1)));
+        when(tokenVersionResolver.resolve(anyLong())).thenReturn(0);
+        when(productSkuQueryApi.findSku(anyLong())).thenAnswer(invocation ->
+                TestProductCatalog.findSku(invocation.getArgument(0)));
+        when(productSkuQueryApi.findSkus(anyCollection())).thenAnswer(invocation ->
+                TestProductCatalog.findSkus(List.copyOf(invocation.getArgument(0))));
+        when(productSpuQueryApi.findSpu(anyLong())).thenAnswer(invocation ->
+                TestProductCatalog.findSpu(invocation.getArgument(0)));
+        when(productSpuQueryApi.findSpus(anyCollection())).thenAnswer(invocation ->
+                TestProductCatalog.findSpus(List.copyOf(invocation.getArgument(0))));
     }
 
     protected String uniqueUsername() {
