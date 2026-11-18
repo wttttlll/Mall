@@ -362,7 +362,7 @@ Vue 3 前端 MVP 已实现于 `frontend/`：Vue Router 管理路由与登录守�
 
 第四轮（2026-11-06）已完成个人中心、商品收藏与商品评价：新增 `/profile`、`/favorites`、`/reviews` 页面和商品列表/详情收藏按钮、商品详情评分汇总与评价列表、已完成订单详情评价入口。收藏和评价均按当前登录用户隔离，收藏由 `UNIQUE(user_id, spu_id)`、评价由 `UNIQUE(order_item_id)` 兜底；评价只能针对当前用户已完成订单的真实订单明细。重复发货改为相同物流信息幂等、不同物流信息返回 409。新增 Flyway V15。
 
-第五轮（2026-11-06）已完成简化售后：已完成订单可申请整单退货退款，管理员审核通过/拒绝，确认收到退货后在同一个 `REQUIRED + READ_COMMITTED` 事务内写入模拟退款记录、调用 `InventoryStockApi.restore` 回补库存并更新售后为 `COMPLETED`；拒绝不退款不回补。售后单号作为 restore 的 bizNo、原订单号作为 refBizNo；一个订单最多一个有效售后（数据库生成列唯一约束），一个订单最多一条退款记录，不同售后单不能重复回补。新增 Flyway V16 和 `aftersale:order:read/review/complete` 权限。全量 `mvn clean verify` 为 167 个测试，0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过，`npm run build` 成功。
+第五轮（2026-11-06）已完成简化售后：已完成订单可申请整单退货退款，管理员审核通过/拒绝，确认收到退货后在同一个 `REQUIRED + READ_COMMITTED` 事务内写入模拟退款记录、调用 `InventoryStockApi.restore` 回补库存并更新售后为 `COMPLETED`；拒绝不退款不回补。售后单号作为 restore 的 bizNo、原订单号作为 refBizNo；一个订单最多一个有效售后（数据库生成列唯一约束），一个订单最多一条退款记录，不同售后单不能重复回补。新增 Flyway V16 和 `aftersale:order:read/review/complete` 权限。全量 `mvn clean verify` 为 167 个测试，0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过，`npm run build` 成功。（Phase 0 于 2026-11-18 实测为 168 个测试，以 `docs/microservices/baseline-report.md` 为准。）
 
 第六轮（2026-11-06）完成运行与交付准备：新增 Windows `start-dev.ps1` / `stop-dev.ps1` 和 `start-docker.ps1` / `stop-docker.ps1`，脚本检查端口且不结束未知进程；新增后端、前端多阶段 Dockerfile、Nginx SPA 回退与 `/api/` 反向代理、Compose 后端/前端服务和健康检查；Docker 前端 `8088`、后端 `8081`，与本地 `5173/8080` 分离；商品列表、详情和评价改为公开只读，收藏、购物车等仍要求登录，未登录点击收藏引导登录。使用独立 Headless Edge + CDP 完成注册、收藏、地址、下单支付、管理端商品/库存/发货、确认收货、评价、售后、退款回补、刷新重登和越权拦截的真实浏览器端到端联调。部署说明见 `docs/deployment.md`。
 
