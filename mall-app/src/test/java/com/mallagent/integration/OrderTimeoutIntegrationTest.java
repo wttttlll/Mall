@@ -182,9 +182,11 @@ class OrderTimeoutIntegrationTest extends AbstractOrderIntegrationTest {
         assertThat(terminalFlows(validOrder).get(0).getBizType()).isEqualTo("ORDER_RELEASE");
         assertThat(stock(validProduct.skuId()).getAvailableStock()).isEqualTo(10);
         assertThat(stock(validProduct.skuId()).getLockedStock()).isZero();
+        // 损坏订单仍应完成订单关闭；库存释放失败由 Outbox/对账补偿。
+        assertThat(order(brokenOrder).getStatus()).isEqualTo("CANCELLED");
+        assertThat(terminalFlows(brokenOrder)).isEmpty();
 
-        // 失败订单保持待支付，库存未被错误释放。
-        assertThat(order(brokenOrder).getStatus()).isEqualTo("PENDING_PAYMENT");
+        // 释放失败的订单仍关闭，库存保持锁定并等待补偿。
         assertThat(stock(brokenProduct.skuId()).getAvailableStock()).isEqualTo(8);
         assertThat(stock(brokenProduct.skuId()).getLockedStock()).isEqualTo(2);
     }

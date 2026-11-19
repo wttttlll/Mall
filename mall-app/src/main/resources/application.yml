@@ -150,6 +150,16 @@ mallagent:
     max-clock-skew: ${MALL_INTERNAL_CLOCK_SKEW:5m}
     # mall-app 不提供 /internal 接口；保留空白名单，任何内部调用都拒绝。
     allowed-callers: ${MALL_INTERNAL_ALLOWED_CALLERS:}
+  inventory:
+    mq:
+      exchange: ${INVENTORY_MQ_EXCHANGE:mallagent.inventory.exchange}
+      queue: ${INVENTORY_MQ_QUEUE:mallagent.inventory.command.queue}
+      routing-key: ${INVENTORY_MQ_ROUTING_KEY:inventory.command}
+      dlx: ${INVENTORY_MQ_DLX:mallagent.inventory.dlx}
+      dlq: ${INVENTORY_MQ_DLQ:mallagent.inventory.command.dlq}
+    reconcile-interval-ms: ${INVENTORY_RECONCILE_INTERVAL_MS:2000}
+  outbox:
+    scan-interval-ms: ${OUTBOX_SCAN_INTERVAL_MS:1000}
   product:
     cache:
       category-tree-ttl: 1h

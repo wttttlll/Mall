@@ -1,8 +1,7 @@
 package com.mallagent.module.payment.service;
 
 import com.mallagent.common.exception.BusinessException;
-import com.mallagent.module.inventory.api.InventoryStockApi;
-import com.mallagent.module.inventory.api.dto.StockCommand;
+import com.mallagent.module.inventory.api.InventoryEventRecorder;
 import com.mallagent.module.inventory.api.dto.StockItem;
 import com.mallagent.module.order.api.OrderPaymentApi;
 import com.mallagent.module.order.api.dto.OrderPaymentView;
@@ -36,7 +35,7 @@ public class PaymentService {
     private static final int MAX_ORDER_NO_LENGTH = 64;
 
     private final OrderPaymentApi orderPaymentApi;
-    private final InventoryStockApi inventoryStockApi;
+    private final InventoryEventRecorder inventoryEventRecorder;
     private final PaymentOrderMapper paymentOrderMapper;
 
     /**
@@ -70,10 +69,10 @@ public class PaymentService {
             throw new BusinessException(PaymentErrorCode.PAYMENT_RECORD_CONFLICT);
         }
 
-        // 支付扣减库存与订单状态变更在同一事务；失败全部回滚。
-        inventoryStockApi.deduct(new StockCommand(order.orderNo(), order.items().stream()
+        // 支付与库存确认解耦：本地事务只写支付/订单和 Outbox，库存确认异步恢复。
+        inventoryEventRecorder.recordConfirm(order.orderNo(), order.items().stream()
                 .map(item -> new StockItem(item.skuId(), item.quantity()))
-                .toList()));
+                .toList());
 
         PaymentOrder payment = new PaymentOrder();
         payment.setPaymentNo("PAY" + UUID.randomUUID().toString().replace("-", "").toUpperCase());

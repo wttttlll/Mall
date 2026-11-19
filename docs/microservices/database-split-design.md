@@ -40,7 +40,7 @@
 | --- | --- | --- | --- |
 | `mall_user` | mall-user | `sys_config`、`sys_user`、`sys_role`、`sys_permission`、`sys_user_role`、`sys_role_permission`、`user_address` | 7 |
 | `mall_product` | mall-product | `product_category`、`product_brand`、`product_spu`、`product_spu_image`、`product_spec`、`product_spec_value`、`product_sku`、`product_sku_spec` | 8 |
-| `mall_inventory` | mall-inventory | `stock_sku`、`stock_flow` | 2 |
+| `mall_inventory` | mall-inventory | `stock_sku`、`stock_flow`、`inventory_operation`、`inventory_inbox` | 4 |
 | `mall_trade` | mall-trade | `cart_item`、`cart_idempotency`、`order_info`、`order_item` | 4 |
 | `mall_payment` | mall-payment | `payment_order`、`payment_refund` | 2 |
 | `mall_aftersale` | mall-aftersale | `after_sale_order` | 1 |
@@ -60,6 +60,10 @@
 | `sys_user_role` | `UNIQUE(user_id, role_id)`、`KEY(role_id)` | V2 |
 | `sys_role_permission` | `UNIQUE(role_id, permission_id)`、`KEY(permission_id)` | V2 |
 | `user_address` | `KEY(user_id)`、`KEY(user_id, is_default)` | V2 |
+
+#### `mall_inventory`（Phase 5 已启用）
+
+实际表：`stock_sku`、`stock_flow`、`inventory_operation`、`inventory_inbox`。独立账号只授权 `mall_inventory`；锁定库存关系通过 ORDER_LOCK 流水重建 operation，迁移演练通过。
 
 #### `mall_product`（Phase 4 已启用）
 

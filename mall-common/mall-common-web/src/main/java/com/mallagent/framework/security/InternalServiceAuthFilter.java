@@ -9,12 +9,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 /**
  * 校验 /internal/** 请求的服务身份。
@@ -30,16 +33,19 @@ public class InternalServiceAuthFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper;
     private final InternalAuthProperties properties;
     private final String serviceName;
+    private final StringRedisTemplate redisTemplate;
 
     public InternalServiceAuthFilter(ServiceTokenVerifier verifier,
                                      ObjectMapper objectMapper,
                                      InternalAuthProperties properties,
                                      @org.springframework.beans.factory.annotation.Value(
-                                             "${spring.application.name:unknown}") String serviceName) {
+                                             "${spring.application.name:unknown}") String serviceName,
+                                     StringRedisTemplate redisTemplate) {
         this.verifier = verifier;
         this.objectMapper = objectMapper;
         this.properties = properties;
         this.serviceName = serviceName;
+        this.redisTemplate = redisTemplate;
     }
 
     @Override
@@ -52,19 +58,38 @@ public class InternalServiceAuthFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         try {
-            String caller = verifier.verify(request.getHeader(ServiceTokenSigner.HEADER), serviceName);
+            ServiceTokenClaims claims = verifier.verifyClaims(
+                    request.getHeader(ServiceTokenSigner.HEADER), serviceName);
+            String caller = claims.caller();
             if (!properties.getAllowedCallers().contains(caller)) {
                 throw new IllegalArgumentException("调用方服务不在白名单");
             }
+            String nonceKey = "mallagent:internal:nonce:" + caller + ":" + claims.nonce();
+            Boolean fresh = redisTemplate.opsForValue()
+                    .setIfAbsent(nonceKey, "1", Duration.ofMinutes(5));
+            if (!Boolean.TRUE.equals(fresh)) {
+                throw new IllegalArgumentException("服务 Token 已使用");
+            }
             request.setAttribute("internalCallerService", caller);
         } catch (IllegalArgumentException ex) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            writeUnauthorized(response);
+            return;
+        } catch (DataAccessException ex) {
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             objectMapper.writeValue(response.getOutputStream(),
-                    Result.error(CommonErrorCode.UNAUTHORIZED, "内部服务身份校验失败"));
+                    Result.error(CommonErrorCode.SERVICE_UNAVAILABLE, "服务身份缓存不可用"));
             return;
         }
         filterChain.doFilter(request, response);
+    }
+
+    private void writeUnauthorized(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        objectMapper.writeValue(response.getOutputStream(),
+                Result.error(CommonErrorCode.UNAUTHORIZED, "内部服务身份校验失败"));
     }
 }

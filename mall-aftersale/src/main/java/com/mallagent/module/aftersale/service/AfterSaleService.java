@@ -13,9 +13,8 @@ import com.mallagent.module.aftersale.entity.AfterSaleOrder;
 import com.mallagent.module.aftersale.enums.AfterSaleStatus;
 import com.mallagent.module.aftersale.error.AfterSaleErrorCode;
 import com.mallagent.module.aftersale.mapper.AfterSaleOrderMapper;
-import com.mallagent.module.inventory.api.InventoryStockApi;
+import com.mallagent.module.inventory.api.InventoryEventRecorder;
 import com.mallagent.module.inventory.api.dto.StockItem;
-import com.mallagent.module.inventory.api.dto.StockRestoreCommand;
 import com.mallagent.module.order.api.OrderAfterSaleQueryApi;
 import com.mallagent.module.order.api.dto.AfterSaleOrderView;
 import com.mallagent.module.payment.api.PaymentRefundApi;
@@ -60,7 +59,7 @@ public class AfterSaleService {
     private final AfterSaleOrderMapper afterSaleMapper;
     private final OrderAfterSaleQueryApi orderAfterSaleQueryApi;
     private final PaymentRefundApi paymentRefundApi;
-    private final InventoryStockApi inventoryStockApi;
+    private final InventoryEventRecorder inventoryEventRecorder;
     private final UserQueryApi userQueryApi;
 
     /**
@@ -251,13 +250,10 @@ public class AfterSaleService {
                 afterSale.getUserId(),
                 afterSale.getRefundAmount()
         ));
-        inventoryStockApi.restore(new StockRestoreCommand(
-                afterSale.getAfterSaleNo(),
-                afterSale.getOrderNo(),
+        inventoryEventRecorder.recordRestore(afterSale.getAfterSaleNo(), afterSale.getOrderNo(),
                 order.items().stream()
                         .map(item -> new StockItem(item.skuId(), item.quantity()))
-                        .toList()
-        ));
+                        .toList());
 
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
         int updated = afterSaleMapper.markCompleted(afterSale.getAfterSaleNo(), operatorId, now);

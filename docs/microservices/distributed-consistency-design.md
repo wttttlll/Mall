@@ -1,3 +1,7 @@
+# 分布式一致性设计
+
+> Phase 5 实施状态（2026-11-19）：库存已独立为 `mall-inventory`；Reserve 为同步 TCC Try，Confirm/Release/Restore 由 mall-app 本地事务写 Transactional Outbox，经 RabbitMQ 至少一次投递，库存 Inbox + 操作状态机幂等；订单创建意图、库存状态对账、Outbox 租约恢复已实现。详见 `phase5-report.md`、`order-saga-design.md`、`reliable-message-design.md`、`reconciliation-design.md`。
+
 # 分布式事务与一致性方案
 
 > 适用范围：微服务拆分后订单、库存、支付、售后、购物车、评价/收藏的跨服务一致性。

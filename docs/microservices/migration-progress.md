@@ -21,7 +21,7 @@
 | Phase 2 | Gateway + Nacos，单体在后 | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 4 节 |
 | Phase 3 | 拆分 user/auth（RS256 + Redis 版本） | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 5 节 |
 | Phase 4 | 拆分 product | ✅ 完成（待技术负责人签字） | 2026-11-18 | 见第 6 节 |
-| Phase 5 | 拆分 inventory + Saga | ⬜ 未开始 | - | - |
+| Phase 5 | 拆分 inventory + Saga/Outbox | ✅ 完成（待技术负责人签字） | 2026-11-19 | 见第 7 节 |
 | Phase 6 | 拆分 trade（cart + order） | ⬜ 未开始 | - | - |
 | Phase 7 | 拆分 payment | ⬜ 未开始 | - | - |
 | Phase 8 | 拆分 aftersale | ⬜ 未开始 | - | - |
@@ -362,7 +362,44 @@
 
 ---
 
-## 7. 变更记录
+## 7. Phase 5 记录（2026-11-19，inventory + 分布式一致性）
+
+### 7.1 完成项
+
+| 项 | 结果 |
+| --- | --- |
+| mall-inventory-service / Nacos | ✅ |
+| mall_inventory schema/账号/Flyway | ✅ stock + operation + inbox |
+| 预留状态机/幂等 hash | ✅ |
+| 订单创建意图 + Reserve | ✅ |
+| 支付/取消/售后 Outbox | ✅ |
+| RabbitMQ + Outbox + DLQ | ✅ |
+| 消费幂等/乱序/重试 | ✅ |
+| 对账 | ✅ 意图恢复、订单库存状态 |
+| 服务令牌 nonce | ✅ |
+| 测试 | ✅ 205 |
+| 专用库 E2E/超时/故障 | ✅ |
+| OpenAPI | ✅ 66 |
+| Compose | ✅ 10 组件 |
+| 数据迁移/回滚演练 | ✅ 64/110 行 |
+| 实际数据切换 | ⛔ 未执行 |
+
+### 7.2 已知问题
+
+- 共享 HMAC 密钥、每调用方独立密钥未完成。
+- 售后回补公开状态仍 COMPLETED，补偿靠 Outbox/对账。
+- 实际用户/商品/库存迁移待全部服务拆分后统一执行。
+- K8s 未适配。
+
+### 7.3 回滚
+
+- 代码：phase4-complete-2026-11-18。
+- 部署：Gateway 库存路由回 mall-app，停止 inventory。
+- 数据：旧库 stock 表保留；执行 migrate-inventory.ps1 -Action Rollback。
+
+---
+
+## 8. 变更记录
 
 | 日期 | 阶段 | 变更 |
 | --- | --- | --- |
@@ -372,3 +409,4 @@
 | 2026-11-18 | Phase 3 | 完成 user/auth 拆分、RS256、Redis 权限版本、Feign 服务身份；188 测试、66 路径 OpenAPI、专用库 E2E、故障恢复、Compose 通过；实际数据切换待确认 |
 | 2026-11-18 | Phase 3 补充 | 修复权限版本回写竞态、管理端权威校验、服务令牌 target/allowlist；前端 13/13、build 成功；后端 192 |
 | 2026-11-18 | Phase 4 | 完成 product 拆分、8 表 schema、Feign、Gateway 路由；192 测试、66 路径 OpenAPI、专用库 E2E/故障/Compose 通过；实际数据迁移待统一执行 |
+| 2026-11-19 | Phase 5 | 完成 inventory 拆分、预留状态机、Outbox/RabbitMQ、Saga/对账；205 测试、66 路径 OpenAPI、专用库 E2E/故障/迁移演练通过；实际数据切换待统一执行 |

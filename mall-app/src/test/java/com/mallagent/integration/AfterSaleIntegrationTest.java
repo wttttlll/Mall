@@ -189,7 +189,7 @@ class AfterSaleIntegrationTest extends AbstractOrderIntegrationTest {
     }
 
     @Test
-    @DisplayName("库存回补失败时退款记录和售后状态全部回滚")
+    @DisplayName("退款成功但库存回补失败时保留完成状态并等待补偿")
     void failureDuringRestoreRollsBackRefundAndStatus() throws Exception {
         TokenPair admin = adminLogin();
         OrderUser user = registerOrderUser();
@@ -206,11 +206,11 @@ class AfterSaleIntegrationTest extends AbstractOrderIntegrationTest {
                 .eq(StockFlow::getBizNo, orderNo));
 
         MvcResult completed = complete(admin.accessToken(), afterSaleNo);
-        assertThat(completed.getResponse().getStatus()).isEqualTo(409);
-        assertThat(body(completed).path("code").asInt()).isEqualTo(14004);
-        assertThat(afterSale(afterSaleNo).getStatus()).isEqualTo("APPROVED");
+        assertThat(completed.getResponse().getStatus()).isEqualTo(200);
+        assertThat(afterSale(afterSaleNo).getStatus()).isEqualTo("COMPLETED");
         assertThat(paymentRefundMapper.selectCount(new LambdaQueryWrapper<PaymentRefund>()
-                .eq(PaymentRefund::getAfterSaleNo, afterSaleNo))).isZero();
+                .eq(PaymentRefund::getAfterSaleNo, afterSaleNo))).isEqualTo(1);
+        // 库存回补失败不伪造退款失败；补偿由 Outbox/对账继续处理。
         assertThat(restoreFlows(afterSaleNo)).isEmpty();
         assertThat(stock(product.skuId()).getAvailableStock()).isEqualTo(9);
     }

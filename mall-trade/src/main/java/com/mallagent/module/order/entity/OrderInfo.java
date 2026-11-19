@@ -26,6 +26,8 @@ public class OrderInfo {
 
     private String status;
 
+    private String inventoryStatus;
+
     private BigDecimal totalAmount;
 
     private Integer itemCount;

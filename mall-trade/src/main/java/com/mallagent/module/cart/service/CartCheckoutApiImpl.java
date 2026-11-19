@@ -32,6 +32,14 @@ public class CartCheckoutApiImpl implements CartCheckoutApi {
     }
 
     @Override
+    public List<CartCheckoutItem> previewSelectedItems(Long userId) {
+        requireUserId(userId);
+        return cartItemMapper.selectSelected(userId).stream()
+                .map(item -> new CartCheckoutItem(item.getSkuId(), item.getQuantity()))
+                .toList();
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void clearSelectedItems(Long userId) {
         requireUserId(userId);

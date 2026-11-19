@@ -548,6 +548,7 @@ spring:
 - Gateway 的 Nacos Config starter 会默认带入 Druid，已显式排除；Gateway 不得出现 JDBC/连接池依赖。
 - Phase 2 Gateway 只做路由/Trace/边界清理；Phase 3 Gateway 接管 JWT 校验，并继续做 Trace/边界清理。
 - Phase 4 实际：`mall-product` 已注册并承接商品公开/管理路由；评价仍由 `mall-app` 的 content 模块处理，路由必须先于商品通配。
+- Phase 5 实际：`mall-inventory` 已注册，库存管理端路由 `/api/v1/admin/inventory/**` 到 `lb://mall-inventory`；库存内部命令不通过 Gateway。
 - 内部服务令牌必须绑定 `target`，接收服务按 `allowedCallers` 白名单校验；`mall-user` 允许 `mall-app,mall-gateway,mall-product`，`mall-product` 只允许 `mall-app`。
 
 ---

@@ -1,8 +1,8 @@
 # MallAgent
 
-MallAgent 是一个从零开发的 MVP 电商项目：Java 后端按**增量微服务**迁移，前端使用 **Vue 3 + Vite**。Phase 1 完成 Maven 多模块化；Phase 2 接入 **mall-gateway + Nacos 3.0.3**；Phase 3 拆出 **mall-user** 并启用 RS256/Redis 权限版本/Feign 服务身份；Phase 4 拆出 **mall-product**。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-app`。用户数据在 `mall_user`，商品数据在 `mall_product`，库存/交易/支付/售后/内容仍在 `mallagent`。前端位于 `frontend/`。
+MallAgent 是一个从零开发的 MVP 电商项目：Java 后端按**增量微服务**迁移，前端使用 **Vue 3 + Vite**。Phase 1 完成 Maven 多模块化；Phase 2 接入 **mall-gateway + Nacos 3.0.3**；Phase 3 拆出 **mall-user** 并启用 RS256/Redis 权限版本/Feign 服务身份；Phase 4 拆出 **mall-product**；Phase 5 拆出 **mall-inventory** 并引入 Outbox/RabbitMQ。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-app`。用户数据在 `mall_user`，商品在 `mall_product`，库存在 `mall_inventory`，交易/支付/售后/内容仍在 `mallagent`。前端位于 `frontend/`。
 
-当前进度：阶段 0–4 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 4 后端全量测试 192 个（mall-app 135、mall-product-service 25、mall-user-service 13、mall-gateway 9、mall-common-security 6、mall-user 4），0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。库存/交易/支付/售后/内容尚未拆服务；优惠券、复杂物流和部分售后未开始。
+当前进度：阶段 0–5 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 5 后端全量测试 205 个（mall-app 135、mall-product-service 25、mall-user-service 13、mall-inventory-service 13、mall-gateway 9、mall-common-security 6、mall-user 4），0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。交易/支付/售后/内容尚未拆服务；优惠券、复杂物流和部分售后未开始。
 
 > 交付定位：本项目达到**本地演示版 / 学习项目正式交付标准**，不是生产就绪系统。生产部署前必须替换演示密码和示例密钥、关闭不必要的 Swagger、配置 HTTPS、备份和监控。
 
@@ -49,6 +49,7 @@ MallAgent/
 ├── mall-product/                   # 分类、品牌、SPU/SKU、规格、商品缓存
 ├── mall-product-service/           # mall-product 独立启动器、Flyway、测试
 ├── mall-inventory/                 # 库存、库存流水、售后退补
+├── mall-inventory-service/         # mall-inventory 独立启动器、Flyway、MQ 消费
 ├── mall-trade/                     # 购物车 + 订单 + 发货/确认收货
 ├── mall-payment/                   # 模拟支付与退款
 ├── mall-aftersale/                 # 整单售后、审核与退货退款
@@ -59,6 +60,7 @@ MallAgent/
 │   ├── src/main/resources/application.yml
 │   ├── src/main/resources/db/migration/   # Flyway V1–V16
 │   └── src/test/java/com/mallagent/       # 135 个交易/库存/内容测试
+├── mall-inventory-service/src/test/java/ # 13 个库存/消息测试
 ├── mall-product-service/src/test/java/ # 25 个商品测试
 ├── mall-user-service/src/test/java/ # 13 个用户/认证测试
 ├── mall-gateway/src/test/java/     # 9 个 Gateway 测试
@@ -66,6 +68,7 @@ MallAgent/
 ├── Dockerfile                      # mall-app 多阶段镜像
 ├── Dockerfile.user                 # mall-user 多阶段镜像
 ├── Dockerfile.product              # mall-product 多阶段镜像
+├── Dockerfile.inventory            # mall-inventory 多阶段镜像
 ├── Dockerfile.gateway              # mall-gateway 多阶段镜像
 ├── docker-compose.yml              # MySQL、Redis、RabbitMQ、Nacos、mall-app、gateway、前端
 ├── scripts/                        # Windows 一键启停、Nacos 初始化、演示数据、Phase 基线脚本
@@ -74,7 +77,7 @@ MallAgent/
 └── docs/                           # 设计、数据库、API、测试与部署
 ```
 
-Phase 4 有**三个业务 Spring 上下文、三个数据库账号**：`mall-user` 只访问 `mall_user`，`mall-product` 只访问 `mall_product`，`mall-app` 只访问 `mallagent`。用户/商品查询契约已替换为 Feign 适配器；库存/交易/支付/售后的 `mall-api-*` 仍是本地 Java 契约。跨模块只通过契约接口和 DTO 交互，禁止引用其他模块的 Mapper/Entity/Service 实现。
+Phase 5 有**四个业务 Spring 上下文、四个数据库账号**：`mall-user`/`mall_product`/`mall_inventory`/`mall-app` 各自独立。用户、商品、库存契约通过 Feign；交易/支付/售后仍在 mall-app 内。跨模块只通过契约接口和 DTO 交互，禁止引用其他模块的 Mapper/Entity/Service 实现。
 
 ## 环境要求
 
@@ -108,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-dev-gateway.ps1
 - 启动 Docker 中的 MySQL/Redis/RabbitMQ/Nacos；
 - 执行可重复的 Nacos 管理员/Namespace/配置初始化；
 - 构建全部 Maven 模块；
-- 启动 `mall-app`（18080/18081）、`mall-user`（18082/18083）、`mall-product`（18085/18086）、`mall-gateway`（8080/18084）和 Vite（5173）。
+- 启动 `mall-app`（18080/18081）、`mall-user`（18082/18083）、`mall-product`（18085/18086）、`mall-inventory`（18087/18088）、`mall-gateway`（8080/18084）和 Vite（5173）。
 - 首次启动前生成 RS256 密钥：`node scripts/security/generate-jwt-keys.mjs .run/jwt`（`start-docker.ps1` 会自动生成）。
 
 - 商城：`http://localhost:5173`
@@ -117,6 +120,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start-dev-gateway.ps1
 - mall-app 直连健康：`http://localhost:18080/api/v1/system/health`
 - mall-user 直连：`http://localhost:18082`
 - mall-product 直连：`http://localhost:18085`
+- mall-inventory 直连：`http://localhost:18087`
 - Nacos 控制台：`http://localhost:8849`
 - 日志：`.run\gateway.log`、`.run\backend.log`、`.run\user.log`、`.run\product.log`、`.run\frontend.log`
 
@@ -227,8 +231,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\load-demo-data.ps1 -Local
 | `MYSQL_USER` / `MYSQL_PASSWORD` | mall-app 数据库账号 |
 | `MALL_USER_DB_NAME` / `MALL_USER_DB_USER` / `MALL_USER_DB_PASSWORD` | mall-user 独立库名/账号/密码 |
 | `MALL_PRODUCT_DB_NAME` / `MALL_PRODUCT_DB_USER` / `MALL_PRODUCT_DB_PASSWORD` | mall-product 独立库名/账号/密码 |
+| `MALL_INVENTORY_DB_NAME` / `MALL_INVENTORY_DB_USER` / `MALL_INVENTORY_DB_PASSWORD` | mall-inventory 独立库名/账号/密码 |
 | `MALL_USER_TEST_DB_USER` / `MALL_USER_TEST_DB_PASSWORD` | user-service 测试库账号（默认 `mall_user`） |
 | `MALL_PRODUCT_TEST_DB_USER` / `MALL_PRODUCT_TEST_DB_PASSWORD` | product-service 测试库账号（默认 `mall_product`） |
+| `MALL_INVENTORY_TEST_DB_USER` / `MALL_INVENTORY_TEST_DB_PASSWORD` | inventory-service 测试库账号（默认 `mall_inventory`） |
+| `INVENTORY_MQ_EXCHANGE` / `INVENTORY_MQ_QUEUE` / `INVENTORY_MQ_ROUTING_KEY` / `INVENTORY_MQ_DLX` / `INVENTORY_MQ_DLQ` | 库存命令 RabbitMQ 拓扑；测试使用独立名称 |
 | `MALL_INTERNAL_ALLOWED_CALLERS` | 内部接口调用方白名单；user 默认含 `mall-app,mall-gateway,mall-product`，product 默认 `mall-app` |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DATABASE` | Redis 连接 |
 | `RABBITMQ_HOST` / `RABBITMQ_PORT` / `RABBITMQ_USER` / `RABBITMQ_PASSWORD` / `RABBITMQ_VHOST` | RabbitMQ 连接 |
@@ -248,7 +255,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\load-demo-data.ps1 -Local
 | `MAVEN_IMAGE` / `JRE_IMAGE` | 后端/用户服务/Gateway 多阶段构建镜像，可替换为镜像站地址 |
 | `NODE_IMAGE` / `NGINX_IMAGE` | 前端多阶段构建镜像，可替换为镜像站地址 |
 
-数据库结构分别由 Flyway 管理：mall-app 在 `mallagent` 执行 V1–V16；mall-user 在 `mall_user` 执行 V1–V3；mall-product 在 `mall_product` 执行 V1–V3。Docker MySQL 使用 `mallagent-mysql-data` 卷；管理员由 mall-user 初始化，默认用户名 `admin`，密码来自 `ADMIN_INIT_PASSWORD`，已有账号不会因重启重置。
+数据库结构分别由 Flyway 管理：mall-app 在 `mallagent` 执行 V1–V16；mall-user 在 `mall_user` 执行 V1–V3；mall-product 在 `mall_product` 执行 V1–V3；mall-inventory 在 `mall_inventory` 执行 V1–V2；mall-app 新增 V17–V18（Outbox/库存状态/创建意图）。Docker MySQL 使用 `mallagent-mysql-data` 卷；管理员由 mall-user 初始化，默认用户名 `admin`，密码来自 `ADMIN_INIT_PASSWORD`，已有账号不会因重启重置。
 
 订单超时配置位于 `application.yml` 的 `mallagent.order`：`timeout-minutes`（默认 30）、`timeout-scan-interval-ms`（默认 60000）和 `timeout-batch-size`（默认 100）。
 
@@ -264,12 +271,14 @@ Phase 4 后 Gateway、mall-app、mall-user 与 mall-product 均启用 Actuator�
   mall-app      18080 / 18081
   mall-user     18082 / 18083
   mall-product  18085 / 18086
+  mall-inventory 18087 / 18088
 
 Docker Compose：
   gateway       18082 -> 8080 / 18083 -> 8081
   mall-app      仅内部 8080 / 8081，不映射宿主机
   mall-user     仅内部 8080 / 8081，不映射宿主机
   mall-product  仅内部 8080 / 8081，不映射宿主机
+  mall-inventory 仅内部 8080 / 8081，不映射宿主机
 ```
 
 可用端点：
@@ -343,12 +352,12 @@ npm test
 npm run build
 ```
 
-测试库与开发库隔离：mall-app 使用 `mallagent_test`，mall-user 使用 `mall_user_test`，mall-product 使用 `mall_product_test`，测试 profile 使用 Redis database `1`。测试框架不使用 Testcontainers。
+测试库与开发库隔离：mall-app 使用 `mallagent_test`，mall-user 使用 `mall_user_test`，mall-product 使用 `mall_product_test`，mall-inventory 使用 `mall_inventory_test`，测试 profile 使用 Redis database `1`。测试框架不使用 Testcontainers。
 
 最近一次验收结果：
 
 ```text
-后端：Tests run: 192（mall-app 135 + mall-product-service 25 + mall-user-service 13 + mall-gateway 9 + mall-common-security 6 + mall-user 4），Failures: 0, Errors: 0, Skipped: 0
+后端：Tests run: 205（mall-app 135 + mall-product-service 25 + mall-inventory-service 13 + mall-user-service 13 + mall-gateway 9 + mall-common-security 6 + mall-user 4），Failures: 0, Errors: 0, Skipped: 0
 前端：4 个测试文件、13 个 Vitest 测试通过
 前端：npm run build 成功
 Docker：5 个服务全部 healthy，Flyway V16
@@ -399,9 +408,9 @@ Docker：5 个服务全部 healthy，Flyway V16
 - 浏览器 E2E 为独立 Headless Edge 手工执行脚本，尚未接入 CI。
 - 当前环境 Docker Hub 直连不稳定，重建镜像可能需要镜像站参数；Nacos 镜像地址可通过 `NACOS_IMAGE` 配置。
 - Phase 4 Gateway 已实现 JWT 签名/iss/aud/exp/type/blacklist/token_version 校验；限流、熔断和自动重试仍未实现。
-- Kubernetes 清单尚未加入 Gateway/Nacos、mall-user/mall-product、RS256 密钥 Secret 和独立 schema；Phase 4 只验证 Docker Compose，不能直接部署当前微服务链路。
-- Docker Compose 中 mall-app/mall-user/mall-product 不映射宿主端口；Swagger 需容器内访问，或使用本地 Gateway 模式。
-- 商品/用户原始开发数据尚未正式切换；标准 Compose 的 `mall_product` 只有验证数据，待全部服务拆分后统一迁移。
+- Kubernetes 清单尚未加入 Gateway/Nacos、mall-user/mall-product/mall-inventory、RS256 密钥 Secret、Outbox/RabbitMQ 和独立 schema；Phase 5 只验证 Docker Compose，不能直接部署当前微服务链路。
+- Docker Compose 中 mall-app/mall-user/mall-product/mall-inventory 不映射宿主端口；Swagger 需容器内访问，或使用本地 Gateway 模式。
+- 用户/商品/库存原始开发数据尚未正式切换；标准 Compose 的商品/库存库只有验证数据，待全部服务拆分后统一迁移。
 
 ### 后续扩展建议
 
@@ -431,6 +440,7 @@ Docker：5 个服务全部 healthy，Flyway V16
 - [`docs/microservices/phase3-report.md`](docs/microservices/phase3-report.md)：Phase 3 user/auth、RS256、数据迁移与验收
 - [`docs/microservices/phase3-review.md`](docs/microservices/phase3-review.md)：Phase 3 安全补充检查与修复
 - [`docs/microservices/phase4-report.md`](docs/microservices/phase4-report.md)：Phase 4 商品服务拆分、Feign、E2E 与 Phase 5 计划
+- [`docs/microservices/phase5-report.md`](docs/microservices/phase5-report.md)：Phase 5 库存服务、Outbox/RabbitMQ、Saga 与故障注入
 - [`docs/microservices/migration-progress.md`](docs/microservices/migration-progress.md)：迁移阶段状态
 
 ## 约定

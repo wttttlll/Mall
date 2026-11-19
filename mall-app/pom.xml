@@ -59,6 +59,7 @@
         <dependency>
             <groupId>com.mallagent</groupId>
             <artifactId>mall-inventory</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.mallagent</groupId>

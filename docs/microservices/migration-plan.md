@@ -45,7 +45,7 @@ Phase 0 基线
   -> Phase 2 网关 + Nacos（单体在后）
   -> Phase 3 user/auth（2026-11-18 已完成）
   -> Phase 4 product（2026-11-18 已完成）
-  -> Phase 5 inventory + Saga
+  -> Phase 5 inventory + Saga/Outbox（2026-11-19 已完成）
   -> Phase 6 trade (cart + order)
   -> Phase 7 payment
   -> Phase 8 aftersale

@@ -98,7 +98,7 @@ console.log('stock after:', stockAfter.data.availableStock, 'locked:', stockAfte
 if (stockAfter.data.availableStock !== stockBefore.data.availableStock) {
   throw new Error('available stock was not restored')
 }
-if (stockAfter.data.lockedStock !== 0) {
+if (stockAfter.data.lockedStock !== stockBefore.data.lockedStock) {
   throw new Error('locked stock was not released')
 }
 console.log('TIMEOUT E2E PASS')

@@ -77,6 +77,8 @@ $userPort = [int](Get-EnvValue $envValues 'USER_PORT' '18082')
 $userManagementPort = [int](Get-EnvValue $envValues 'USER_MANAGEMENT_PORT' '18083')
 $productPort = [int](Get-EnvValue $envValues 'PRODUCT_PORT' '18085')
 $productManagementPort = [int](Get-EnvValue $envValues 'PRODUCT_MANAGEMENT_PORT' '18086')
+$inventoryPort = [int](Get-EnvValue $envValues 'INVENTORY_PORT' '18087')
+$inventoryManagementPort = [int](Get-EnvValue $envValues 'INVENTORY_MANAGEMENT_PORT' '18088')
 $gatewayPort = [int](Get-EnvValue $envValues 'GATEWAY_PORT' '8080')
 $gatewayManagementPort = [int](Get-EnvValue $envValues 'GATEWAY_MANAGEMENT_PORT' '18084')
 
@@ -95,6 +97,10 @@ if ($userOwner -and -not (Test-MallAgentOwner $userOwner)) {
 $productOwner = Get-PortOwner $productPort
 if ($productOwner -and -not (Test-MallAgentOwner $productOwner)) {
     throw "Port $productPort is occupied by $($productOwner.Name) (PID $($productOwner.ProcessId))."
+}
+$inventoryOwner = Get-PortOwner $inventoryPort
+if ($inventoryOwner -and -not (Test-MallAgentOwner $inventoryOwner)) {
+    throw "Port $inventoryPort is occupied by $($inventoryOwner.Name) (PID $($inventoryOwner.ProcessId))."
 }
 if ($gatewayOwner) {
     Write-Host "MallAgent gateway is already running on port $gatewayPort." -ForegroundColor Green
@@ -141,12 +147,16 @@ $env:MALL_USER_DB_PASSWORD = Get-EnvValue $envValues 'MALL_USER_DB_PASSWORD' ''
 $env:MALL_PRODUCT_DB_NAME = Get-EnvValue $envValues 'MALL_PRODUCT_DB_NAME' 'mall_product'
 $env:MALL_PRODUCT_DB_USER = Get-EnvValue $envValues 'MALL_PRODUCT_DB_USER' 'mall_product'
 $env:MALL_PRODUCT_DB_PASSWORD = Get-EnvValue $envValues 'MALL_PRODUCT_DB_PASSWORD' ''
+$env:MALL_INVENTORY_DB_NAME = Get-EnvValue $envValues 'MALL_INVENTORY_DB_NAME' 'mall_inventory'
+$env:MALL_INVENTORY_DB_USER = Get-EnvValue $envValues 'MALL_INVENTORY_DB_USER' 'mall_inventory'
+$env:MALL_INVENTORY_DB_PASSWORD = Get-EnvValue $envValues 'MALL_INVENTORY_DB_PASSWORD' ''
 $env:JWT_PRIVATE_KEY_PATH = (Join-Path $Root '.run\jwt\private.pem')
 $env:JWT_PUBLIC_KEY_PATH = (Join-Path $Root '.run\jwt\public.pem')
 $env:MALL_INTERNAL_TOKEN_SECRET = Get-EnvValue $envValues 'MALL_INTERNAL_TOKEN_SECRET' ''
 if (-not $env:NACOS_PASSWORD) { throw 'NACOS_ADMIN_PASSWORD is required in .env.' }
 if (-not $env:MALL_USER_DB_PASSWORD) { throw 'MALL_USER_DB_PASSWORD is required in .env.' }
 if (-not $env:MALL_PRODUCT_DB_PASSWORD) { throw 'MALL_PRODUCT_DB_PASSWORD is required in .env.' }
+if (-not $env:MALL_INVENTORY_DB_PASSWORD) { throw 'MALL_INVENTORY_DB_PASSWORD is required in .env.' }
 if (-not $env:MALL_INTERNAL_TOKEN_SECRET) { throw 'MALL_INTERNAL_TOKEN_SECRET is required in .env.' }
 if (-not (Test-Path $env:JWT_PRIVATE_KEY_PATH) -or -not (Test-Path $env:JWT_PUBLIC_KEY_PATH)) {
     throw 'JWT keys are missing; run: node scripts/security/generate-jwt-keys.mjs .run/jwt'
@@ -207,6 +217,24 @@ Set-Content -LiteralPath (Join-Path $RunDir 'product.pid') -Value $product.Id
 Write-Host "mall-product started, PID $($product.Id), port $productPort" -ForegroundColor Green
 Wait-HttpOk -Url "http://localhost:$productManagementPort/actuator/health/readiness" -Seconds 150 -Label 'mall-product readiness'
 
+# mall-inventory uses its own DB, public key only, and RabbitMQ command consumer.
+$env:SERVER_PORT = "$inventoryPort"
+$env:MANAGEMENT_PORT = "$inventoryManagementPort"
+$env:MYSQL_DATABASE = $env:MALL_INVENTORY_DB_NAME
+$env:MYSQL_USER = $env:MALL_INVENTORY_DB_USER
+$env:MYSQL_PASSWORD = $env:MALL_INVENTORY_DB_PASSWORD
+$env:MALL_INTERNAL_ALLOWED_CALLERS = 'mall-app'
+$env:JWT_PRIVATE_KEY_PATH = ''
+$inventoryJar = Join-Path $Root 'mall-inventory-service	argetmall-inventory-service-0.0.1-SNAPSHOT.jar'
+$inventory = Start-Process -FilePath 'java' -ArgumentList @('-jar', $inventoryJar) `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput (Join-Path $RunDir 'inventory.log') `
+    -RedirectStandardError (Join-Path $RunDir 'inventory.err.log') `
+    -WindowStyle Hidden -PassThru
+Set-Content -LiteralPath (Join-Path $RunDir 'inventory.pid') -Value $inventory.Id
+Write-Host "mall-inventory started, PID $($inventory.Id), port $inventoryPort" -ForegroundColor Green
+Wait-HttpOk -Url "http://localhost:$inventoryManagementPort/actuator/health/readiness" -Seconds 150 -Label 'mall-inventory readiness'
+
 # Restore mall-app DB values before any later process reuses the shell env.
 $env:MYSQL_DATABASE = Get-EnvValue $envValues 'MYSQL_DATABASE' 'mallagent'
 $env:MYSQL_USER = Get-EnvValue $envValues 'MYSQL_USER' 'mallagent'
@@ -260,6 +288,7 @@ Write-Host "Gateway health:  http://localhost:$gatewayManagementPort/actuator/he
 Write-Host "mall-app direct: http://localhost:$backendPort/api/v1/system/health"
 Write-Host "mall-user:       http://localhost:$userPort"
 Write-Host "mall-product:    http://localhost:$productPort"
+Write-Host "mall-inventory:  http://localhost:$inventoryPort"
 Write-Host "Nacos console:   http://localhost:8849"
 Write-Host 'Logs: .run\gateway.log, .run\backend.log, .run\user.log, .run\product.log, .run\frontend.log'
 Write-Host 'Stop: powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1'

@@ -18,7 +18,7 @@ import java.util.List;
 public interface OrderInfoMapper extends BaseMapper<OrderInfo> {
 
     @Select("""
-            SELECT id, order_no, user_id, status, total_amount, item_count,
+            SELECT id, order_no, user_id, status, inventory_status, total_amount, item_count,
                    receiver_name, receiver_phone, receiver_province, receiver_city,
                    receiver_district, receiver_detail_address, receiver_postal_code,
                    idempotency_key, paid_at, cancelled_at, shipping_company, tracking_no,
@@ -33,7 +33,7 @@ public interface OrderInfoMapper extends BaseMapper<OrderInfo> {
      * 锁定订单行。支付、取消、发货与确认收货共用该互斥点。
      */
     @Select("""
-            SELECT id, order_no, user_id, status, total_amount, item_count,
+            SELECT id, order_no, user_id, status, inventory_status, total_amount, item_count,
                    receiver_name, receiver_phone, receiver_province, receiver_city,
                    receiver_district, receiver_detail_address, receiver_postal_code,
                    idempotency_key, paid_at, cancelled_at, shipping_company, tracking_no,
@@ -46,7 +46,7 @@ public interface OrderInfoMapper extends BaseMapper<OrderInfo> {
     OrderInfo selectByOrderNoForUpdate(@Param("orderNo") String orderNo);
 
     @Select("""
-            SELECT id, order_no, user_id, status, total_amount, item_count,
+            SELECT id, order_no, user_id, status, inventory_status, total_amount, item_count,
                    receiver_name, receiver_phone, receiver_province, receiver_city,
                    receiver_district, receiver_detail_address, receiver_postal_code,
                    idempotency_key, paid_at, cancelled_at, shipping_company, tracking_no,
@@ -75,6 +75,7 @@ public interface OrderInfoMapper extends BaseMapper<OrderInfo> {
     @Update("""
             UPDATE order_info
             SET status = 'PAID',
+                inventory_status = 'PENDING_CONFIRM',
                 paid_at = #{paidAt},
                 version = version + 1,
                 updated_at = CURRENT_TIMESTAMP(3),
@@ -102,6 +103,7 @@ public interface OrderInfoMapper extends BaseMapper<OrderInfo> {
     @Update("""
             UPDATE order_info
             SET status = 'CANCELLED',
+                inventory_status = 'PENDING_RELEASE',
                 cancelled_at = #{cancelledAt},
                 version = version + 1,
                 updated_at = CURRENT_TIMESTAMP(3),
@@ -121,7 +123,7 @@ public interface OrderInfoMapper extends BaseMapper<OrderInfo> {
                 version = version + 1,
                 updated_at = CURRENT_TIMESTAMP(3),
                 updated_by = #{operatorId}
-            WHERE order_no = #{orderNo} AND status = 'PAID'
+            WHERE order_no = #{orderNo} AND status = 'PAID' AND inventory_status = 'CONFIRMED'
             """)
     int markShipped(@Param("orderNo") String orderNo,
                     @Param("operatorId") Long operatorId,
@@ -141,4 +143,24 @@ public interface OrderInfoMapper extends BaseMapper<OrderInfo> {
     int markCompleted(@Param("orderNo") String orderNo,
                       @Param("userId") Long userId,
                       @Param("completedAt") LocalDateTime completedAt);
+
+    @Select("""
+            SELECT order_no
+            FROM order_info
+            WHERE inventory_status = #{inventoryStatus}
+            ORDER BY id
+            LIMIT #{limit}
+            """)
+    List<String> selectOrderNosByInventoryStatus(@Param("inventoryStatus") String inventoryStatus,
+                                                @Param("limit") int limit);
+
+    @Update("""
+            UPDATE order_info
+            SET inventory_status = #{inventoryStatus},
+                version = version + 1,
+                updated_at = CURRENT_TIMESTAMP(3)
+            WHERE order_no = #{orderNo}
+            """)
+    int updateInventoryStatus(@Param("orderNo") String orderNo,
+                              @Param("inventoryStatus") String inventoryStatus);
 }

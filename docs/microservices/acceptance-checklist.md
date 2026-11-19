@@ -298,68 +298,63 @@ curl -i -H "Authorization: Bearer $TOKEN" http://localhost:18082/api/v1/admin/us
 
 ---
 
-## 6. Phase 5：inventory + Saga（最高风险）
+## 6. Phase 5：inventory + Saga/Outbox（2026-11-19 已完成）
 
 ### 6.1 库存服务
 
-- [ ] `lock/deduct/release/restore/findStocks` 功能与基线一致。
-- [ ] 并发锁定不超卖；并发扣减/释放不出现负库存。
-- [ ] 重复调用幂等，流水唯一。
-- [ ] 管理端调整/流水查询/权限正常。
-- [ ] 库存服务只访问 `mall_inventory`。
+- [x] Reserve/Confirm/Release/Restore/findStocks 功能通过。
+- [x] 100 库存/150 并发 Reserve：成功 100、失败 50，无负库存。
+- [x] 重复调用幂等，流水/操作唯一；相同键不同参数 14004。
+- [x] 管理端调整/流水/权限通过（Gateway -> inventory）。
+- [x] 库存服务只访问 mall_inventory；跨 schema 1142。
 
 ### 6.2 订单 Saga
 
-- [ ] 下单成功：`stock_state=RESERVED`、库存锁定流水、购物车已清。
-- [ ] 库存不足：订单 `CANCELLED`、购物车保留、库存无变化。
-- [ ] 库存服务宕机：订单不出现“已支付无库存”；恢复后对账收敛。
-- [ ] 下单重复请求（同一 Idempotency-Key）只生成一个订单、一次锁定。
-- [ ] 下单并发不同 Key：只有一笔消费购物车条目（结算锁/行锁）。
-- [ ] 取消：`RELEASING → RELEASED`、状态 `CANCELLED`。
-- [ ] 超时：`pay_deadline` 后不能支付；库存释放。
-- [ ] 对账任务修复 `RESERVING/RELEASING` 悬挂。
+- [x] 下单成功：订单 RESERVED、库存锁定、购物车清理。
+- [x] 库存不足：订单不创建、购物车保留、库存不变。
+- [x] 库存服务宕机：下单 503，订单 0；恢复后同幂等键 201。
+- [x] 同一 Idempotency-Key 并发只生成一个订单/一次预留。
+- [x] 不同 Key 并发只消费购物车一次，另一笔 16003。
+- [x] 取消：订单 CANCELLED，库存最终 RELEASED。
+- [x] 超时：不能支付；库存释放。
+- [x] 订单创建意图恢复孤立预留。
 
 ### 6.3 支付 Saga
 
-- [ ] 支付成功：支付单 `SUCCESS`、订单 `PAID`、库存 `DEDUCTED`。
-- [ ] 重复支付：不重复扣库存、不重复写支付单。
-- [ ] 已取消不能支付；已支付不能取消。
-- [ ] 支付/取消并发：只有一个成功。
-- [ ] 支付超时：`PAYING` 订单由对账收敛，不永久卡住。
+- [x] 支付成功：支付单 SUCCESS、订单 PAID；库存确认同步/Outbox 最终 CONFIRMED。
+- [x] 库存不可用时支付仍成功，订单 PENDING_CONFIRM，Outbox 恢复后 CONFIRMED。
+- [x] 重复支付/已取消支付/已支付取消冲突。
+- [x] 支付/取消并发只有一个成功。
+- [x] 发货要求 inventory_status=CONFIRMED。
 
 ### 6.4 售后 Saga
 
-- [ ] 完成：退款单唯一、回补流水唯一、售后 `COMPLETED`。
-- [ ] 退款成功/回补失败：`COMPLETING` + 重试 + 告警。
-- [ ] 重复完成幂等。
-- [ ] 一个订单最多一个有效售后/一条退款。
+- [x] 退款/售后完成/回补唯一。
+- [x] 回补失败不回滚退款，保留 Outbox/对账补偿。
+- [x] 重复完成幂等。
+- [x] 一个订单最多一个有效售后/退款。
 
-### 6.5 不变量
+### 6.5 不变量（分布式调整）
 
-- [ ] 库存非负。
-- [ ] 同一订单不同时存在 `ORDER_DEDUCT` 与 `ORDER_RELEASE` 终态。
-- [ ] 订单 `PAID` 时库存已扣减；订单 `CANCELLED` 时库存已释放。
-- [ ] 售后 `COMPLETED` 时退款与回补均成功。
-- [ ] 金额/数量与原订单一致。
+- [x] 库存非负。
+- [x] 同一订单不同时存在 DEDUCT 与 RELEASE 终态。
+- [x] 订单 PAID 不保证即时库存扣减；发货前必须 CONFIRMED。
+- [x] 订单 CANCELLED 不保证即时释放；最终 RELEASED 可对账。
+- [x] 售后 COMPLETED 时退款成功，回补可能待补偿。
+- [x] 金额/数量与订单快照一致。
 
 ### 6.6 命令/测试
 
 ```bash
-mvn -q -pl mall-inventory -am clean verify
-mvn -q -pl mall-trade -am clean verify
-mvn -q -pl mall-payment,mall-aftersale -am clean verify
-
-# 故障注入（示例）
-docker compose stop mall-inventory
-curl ... # 下单，预期 503/超时，订单 RESERVING
-docker compose start mall-inventory
-# 等待对账，查询订单/库存状态
+mvn clean verify
 ```
+
+真实结果：205 后端测试；前端 13；E2E/超时/故障/迁移演练通过。
 
 ### 6.7 风险/回滚
 
-- 风险：Saga 分支遗漏、超时重复扣减、竞态、回滚困难。
-- 回滚：停写 → 对账收敛 → 反向复制 → 网关切回单体 → 单体切回本地库存实现；保留备份。
+- 风险：共享 HMAC 密钥、售后回补观测缺口、实际数据未切换。
+- 回滚：Gateway 库存路由回 mall-app；停止 inventory；旧库 stock 表保留；反向复制。
 
 ---
 

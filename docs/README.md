@@ -43,7 +43,7 @@
 
 ## 3. 微服务改造文档
 
-> 状态：Phase 0–4 已于 2026-11-18 完成（Phase 3 含安全补充检查）。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-app`；用户数据在 `mall_user`，商品数据在 `mall_product`，库存/交易/支付/售后/内容在 `mallagent`。Phase 5（inventory + 分布式一致性）尚未开始，等待技术负责人确认。
+> 状态：Phase 0–5 已完成（2026-11-18 至 2026-11-19）。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-app`；用户/商品/库存各自独立 schema，交易/支付/售后/内容仍在 `mallagent`。Phase 6（trade）尚未开始。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -61,6 +61,12 @@
 | [`microservices/phase3-report.md`](microservices/phase3-report.md) | Phase 3 user/auth 拆分、RS256、Redis 权限版本、Feign 服务身份、数据迁移/回滚演练与验收 |
 | [`microservices/phase3-review.md`](microservices/phase3-review.md) | Phase 3 安全补充检查：权限版本竞态、管理端权威校验、服务令牌 target/allowlist |
 | [`microservices/phase4-report.md`](microservices/phase4-report.md) | Phase 4 product 拆分、8 表 schema、Feign、E2E、故障恢复与 Phase 5 计划 |
+| [`microservices/phase5-report.md`](microservices/phase5-report.md) | Phase 5 inventory 拆分、状态机、Outbox/RabbitMQ、Saga、E2E 与故障注入 |
+| [`microservices/inventory-state-machine.md`](microservices/inventory-state-machine.md) | 库存预留/确认/释放/回补状态机与幂等 |
+| [`microservices/order-saga-design.md`](microservices/order-saga-design.md) | 订单/支付/取消/售后 Saga 与恢复 |
+| [`microservices/reliable-message-design.md`](microservices/reliable-message-design.md) | RabbitMQ 拓扑、Outbox、消费幂等 |
+| [`microservices/reconciliation-design.md`](microservices/reconciliation-design.md) | 订单意图/库存状态补偿与对账 |
+| [`microservices/phase5-fault-injection-report.md`](microservices/phase5-fault-injection-report.md) | Phase 5 故障注入矩阵与未执行项 |
 | [`microservices/migration-progress.md`](microservices/migration-progress.md) | Phase 0–10 状态、验收证据、提交与遗留问题 |
 
 ## 4. 每阶段文档门禁

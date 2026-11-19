@@ -18,6 +18,12 @@ public interface CartCheckoutApi {
     List<CartCheckoutItem> lockSelectedItems(Long userId);
 
     /**
+     * 事务外预览已勾选条目，用于订单创建前的远程商品/地址查询。
+     * 该结果不是锁定结果，落单事务内必须重新锁定并比对。
+     */
+    List<CartCheckoutItem> previewSelectedItems(Long userId);
+
+    /**
      * 删除当前用户已勾选购物车条目。
      */
     void clearSelectedItems(Long userId);

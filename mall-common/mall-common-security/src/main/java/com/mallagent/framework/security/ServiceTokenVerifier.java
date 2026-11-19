@@ -30,6 +30,10 @@ public class ServiceTokenVerifier {
      * 校验并返回调用方服务名；非法时抛 IllegalArgumentException。
      */
     public String verify(String token, String expectedTarget) {
+        return verifyClaims(token, expectedTarget).caller();
+    }
+
+    public ServiceTokenClaims verifyClaims(String token, String expectedTarget) {
         if (token == null) {
             throw new IllegalArgumentException("缺少服务 Token");
         }
@@ -63,7 +67,7 @@ public class ServiceTokenVerifier {
         if (!MessageDigest.isEqual(expected, actual)) {
             throw new IllegalArgumentException("服务 Token 签名不匹配");
         }
-        return caller;
+        return new ServiceTokenClaims(caller, parts[3], timestamp);
     }
 
     private byte[] hmac(String payload) {

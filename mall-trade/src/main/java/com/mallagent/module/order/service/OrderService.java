@@ -7,6 +7,7 @@ import com.mallagent.common.exception.BusinessException;
 import com.mallagent.module.cart.api.CartCheckoutApi;
 import com.mallagent.module.cart.api.dto.CartCheckoutItem;
 import com.mallagent.module.order.config.OrderProperties;
+import com.mallagent.module.inventory.api.InventoryEventRecorder;
 import com.mallagent.module.inventory.api.InventoryStockApi;
 import com.mallagent.module.inventory.api.dto.StockCommand;
 import com.mallagent.module.inventory.api.dto.StockItem;
@@ -67,14 +68,16 @@ public class OrderService {
     private final CartCheckoutApi cartCheckoutApi;
     private final ProductSkuQueryApi productSkuQueryApi;
     private final InventoryStockApi inventoryStockApi;
+    private final InventoryEventRecorder inventoryEventRecorder;
+    private final OrderPersistenceService orderPersistenceService;
+    private final com.mallagent.module.order.intent.OrderCreationIntentService orderCreationIntentService;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final UserAddressQueryApi userAddressQueryApi;
     private final OrderProperties orderProperties;
 
     /**
      * 从购物车已勾选条目创建订单并锁定库存。
      */
-    @Transactional(propagation = Propagation.REQUIRED,
-            isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public OrderResponse create(Long userId, String idempotencyKey, CreateOrderRequest request) {
         String key = requireIdempotencyKey(idempotencyKey);
         OrderInfo existing = orderInfoMapper.selectByUserIdAndIdempotencyKey(userId, key);
@@ -85,23 +88,12 @@ public class OrderService {
         Long addressId = requireAddressId(request);
         AddressSnapshot address = userAddressQueryApi.findForUser(userId, addressId)
                 .orElseThrow(() -> new BusinessException(OrderErrorCode.ORDER_ADDRESS_NOT_FOUND));
-
-        // 先插入订单占位行，唯一键 (user_id, idempotency_key) 是并发下单的幂等锚点。
-        OrderInfo order = buildOrder(userId, key, address);
-        try {
-            orderInfoMapper.insert(order);
-        } catch (DuplicateKeyException ex) {
-            // 唯一键可能是 (user_id, idempotency_key) 或 order_no；独立事务确认幂等订单。
-            existing = idempotencyLookupService.findByIdempotencyKey(userId, key);
-            if (existing == null) {
-                throw new BusinessException(OrderErrorCode.ORDER_OPERATION_CONFLICT,
-                        OrderErrorCode.ORDER_OPERATION_CONFLICT.message(), ex);
-            }
-            return toResponse(existing, orderItemMapper.selectByOrderId(existing.getId()));
-        }
-
-        List<CartCheckoutItem> cartItems = cartCheckoutApi.lockSelectedItems(userId);
+        List<CartCheckoutItem> cartItems = cartCheckoutApi.previewSelectedItems(userId);
         if (cartItems.isEmpty()) {
+            OrderInfo concurrent = awaitExistingOrder(userId, key);
+            if (concurrent != null) {
+                return toResponse(concurrent, orderItemMapper.selectByOrderId(concurrent.getId()));
+            }
             throw new BusinessException(OrderErrorCode.ORDER_CART_EMPTY);
         }
 
@@ -110,26 +102,64 @@ public class OrderService {
                 .map(line -> line.item().getLineAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
-        int totalsUpdated = orderInfoMapper.updateTotals(order.getId(), totalAmount, lines.size(), userId);
-        if (totalsUpdated != 1) {
-            throw new BusinessException(OrderErrorCode.ORDER_OPERATION_CONFLICT);
-        }
+        String orderNo = deterministicOrderNo(userId, key);
+        OrderInfo order = buildOrder(userId, orderNo, key, address);
         order.setTotalAmount(totalAmount);
         order.setItemCount(lines.size());
+        List<OrderItem> items = lines.stream().map(OrderLine::item).toList();
 
-        for (OrderLine line : lines) {
-            line.item().setOrderId(order.getId());
-            orderItemMapper.insert(line.item());
+        try {
+            orderCreationIntentService.begin(userId, key, orderNo,
+                    objectMapper.writeValueAsString(items));
+        } catch (Exception ex) {
+            throw new IllegalStateException("订单意图序列化失败", ex);
+        }
+        try {
+            inventoryStockApi.lock(new StockCommand(orderNo, items.stream()
+                    .map(item -> new StockItem(item.getSkuId(), item.getQuantity()))
+                    .toList()));
+        } catch (RuntimeException ex) {
+            orderCreationIntentService.abort(orderNo, ex.getMessage());
+            throw ex;
         }
 
-        // 与订单、明细同一事务；库存不足或其他冲突会整体回滚。
-        inventoryStockApi.lock(new StockCommand(order.getOrderNo(), lines.stream()
-                .map(line -> new StockItem(line.item().getSkuId(), line.item().getQuantity()))
-                .toList()));
-
-        cartCheckoutApi.clearSelectedItems(userId);
-
-        return toResponse(order, lines.stream().map(OrderLine::item).toList());
+        try {
+            orderPersistenceService.persist(userId, order, items, cartItems);
+        } catch (DuplicateKeyException ex) {
+            for (int i = 0; i < 50; i++) {
+                existing = idempotencyLookupService.findByIdempotencyKey(userId, key);
+                if (existing != null) {
+                    return toResponse(existing, orderItemMapper.selectByOrderId(existing.getId()));
+                }
+                try {
+                    Thread.sleep(100L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            throw new BusinessException(OrderErrorCode.ORDER_OPERATION_CONFLICT,
+                    OrderErrorCode.ORDER_OPERATION_CONFLICT.message(), ex);
+        } catch (RuntimeException ex) {
+            if (ex instanceof BusinessException business
+                    && business.getCode() == OrderErrorCode.ORDER_CART_EMPTY.code()) {
+                OrderInfo concurrent = awaitExistingOrder(userId, key);
+                if (concurrent != null) {
+                    return toResponse(concurrent,
+                            orderItemMapper.selectByOrderId(concurrent.getId()));
+                }
+            }
+            try {
+                inventoryStockApi.release(new StockCommand(orderNo, items.stream()
+                        .map(item -> new StockItem(item.getSkuId(), item.getQuantity()))
+                        .toList()));
+            } catch (RuntimeException releaseEx) {
+                ex.addSuppressed(releaseEx);
+            }
+            orderCreationIntentService.abort(orderNo, ex.getMessage());
+            throw ex;
+        }
+        return toResponse(order, items);
     }
 
     /**
@@ -241,9 +271,9 @@ public class OrderService {
 
     private List<OrderItem> releaseAndCancel(OrderInfo order, Long operatorId, LocalDateTime now) {
         List<OrderItem> items = orderItemMapper.selectByOrderId(order.getId());
-        inventoryStockApi.release(new StockCommand(order.getOrderNo(), items.stream()
+        inventoryEventRecorder.recordRelease(order.getOrderNo(), items.stream()
                 .map(item -> new StockItem(item.getSkuId(), item.getQuantity()))
-                .toList()));
+                .toList());
 
         int updated = orderInfoMapper.markCancelled(order.getOrderNo(), operatorId, now);
         if (updated != 1) {
@@ -311,13 +341,41 @@ public class OrderService {
         return lines;
     }
 
+    private OrderInfo awaitExistingOrder(Long userId, String key) {
+        for (int i = 0; i < 50; i++) {
+            OrderInfo existing = orderInfoMapper.selectByUserIdAndIdempotencyKey(userId, key);
+            if (existing != null) {
+                return existing;
+            }
+            try {
+                Thread.sleep(100L);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private String deterministicOrderNo(Long userId, String idempotencyKey) {
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((userId + "|" + idempotencyKey).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return "ORD" + java.util.HexFormat.of().formatHex(hash).substring(0, 32).toUpperCase();
+        } catch (Exception ex) {
+            throw new IllegalStateException("orderNo generation failed", ex);
+        }
+    }
+
     private OrderInfo buildOrder(Long userId,
+                                 String orderNo,
                                  String idempotencyKey,
                                  AddressSnapshot address) {
         OrderInfo order = new OrderInfo();
-        order.setOrderNo("ORD" + UUID.randomUUID().toString().replace("-", "").toUpperCase());
+        order.setOrderNo(orderNo);
         order.setUserId(userId);
         order.setStatus(OrderStatus.PENDING_PAYMENT.name());
+        order.setInventoryStatus("RESERVED");
         // 占位值；取到购物车和当前价格后在同一事务内回填。
         order.setTotalAmount(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         order.setItemCount(1);

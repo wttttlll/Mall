@@ -43,7 +43,8 @@ class InternalProductApiIntegrationTest extends AbstractProductServiceIntegratio
         assertThat(body(single).path("price").decimalValue()).isEqualByComparingTo("12.34");
 
         MvcResult batch = mockMvc.perform(post("/internal/products/skus/batch")
-                        .header(ServiceTokenSigner.HEADER, token)
+                        .header(ServiceTokenSigner.HEADER,
+                                signer.sign("mall-app", "mall-product"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(List.of(skuId))))
                 .andReturn();

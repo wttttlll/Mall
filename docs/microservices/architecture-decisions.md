@@ -270,7 +270,7 @@ WHERE order_no = ?
 - 清理：`SENT` 7 天后删除；`FAILED` 保留 30 天；`consumed_event` 30 天；DLQ 人工确认后清理。
 - 补偿扫描：`outbox_event` 长期 `NEW/FAILED`、Saga 卡单、DLQ 堆积、对账差异。
 
-> 当前项目只有 RabbitMQ 依赖和 JSON 转换器，没有生产/消费实现；Outbox 在 Phase 5/7/8/10 实现，不能描述为现有能力。
+> Phase 5 已实现库存命令生产/消费、Transactional Outbox、DLQ 与消费幂等；其他业务 Outbox 仍按阶段实现。
 
 ---
 
@@ -281,7 +281,7 @@ WHERE order_no = ?
 - Phase 2：Gateway + Nacos，单体在后。
 - Phase 3：user/auth（RS256 + Redis 版本）——2026-11-18 已完成。
 - Phase 4：product——2026-11-18 已完成。
-- Phase 5：inventory + Saga（最高风险）。
+- Phase 5：inventory + Saga/Outbox——2026-11-19 已完成。
 - Phase 6：trade（cart + order）。
 - Phase 7：payment。
 - Phase 8：aftersale。
@@ -446,6 +446,24 @@ Client -> Gateway
 
 ---
 
+## 9.4 Phase 5 实施记录（2026-11-19）
+
+| 决策 | 实施 |
+| --- | --- |
+| 库存服务 | 新增 `mall-inventory-service`，服务名 `mall-inventory` |
+| 库存 schema | `mall_inventory` + 专用账号；stock_sku/stock_flow + operation/inbox |
+| 预留状态机 | RESERVED/CONFIRMED/RELEASED/RESTORED；request hash 幂等 |
+| 下单 | 事务外商品/地址/购物车预览 + 订单意图 + Reserve + 短本地事务 |
+| 支付/取消/售后 | 本地事务 + Outbox；提交后同步尝试一次，失败由 MQ/对账恢复 |
+| 消息 | RabbitMQ 库存命令队列、DLX/DLQ、Publisher Confirm、消费幂等 |
+| Outbox | 租约 claim、确认后 PUBLISHED、退避重试、不静默丢弃 |
+| 对账 | 订单意图恢复、订单 PENDING_CONFIRM/RELEASE 回写 |
+| 安全 | 服务令牌 nonce 单次使用；target/allowlist；共享密钥仍为遗留 |
+| 测试 | 205 全绿；库存服务 13；E2E/故障/迁移演练通过 |
+| 未完成 | 实际数据切换、每调用方独立密钥、公开售后 COMPLETING、K8s |
+
+---
+
 ## 10. 决策后果与待办
 
 | 后果 | 应对 |
@@ -454,10 +472,10 @@ Client -> Gateway
 | Redis 版本缓存有 ≤10 分钟陈旧窗口 | 高敏感操作强制内省；Outbox/重试同步版本 |
 | Token 变大 | 监控 Header；超过 4 KB 切换内省/权限摘要 |
 | 迟到支付需要退款 | 支付服务增加 `LATE_PAYMENT` 退款原因与对账任务 |
-| Outbox 增加表与发布器 | Phase 5/7/8/10 实现；先单事件灰度 |
+| Outbox 增加表与发布器 | Phase 5 已实现库存命令链路；其他服务按阶段复用 |
 | 7 schema 增加本地资源占用 | 已启用 `mall_user`/`mall_product`；其余按需启动 |
 | 服务令牌共享密钥 | 已加 target/allowlist；后续改每服务独立密钥与 nonce 重放缓存 |
-| 订单事务内商品/地址 Feign | Phase 5 交易改造前置：事务外预取 |
+| 订单事务内商品/地址 Feign | Phase 5 已改为事务外预取；库存 Reserve 也在订单事务前 |
 | Gateway 配置键变化 | 使用 `spring.cloud.gateway.server.webflux.routes` |
 | Docker Hub 不可用 | 使用已验证镜像站/离线镜像；记录在 baseline |
 

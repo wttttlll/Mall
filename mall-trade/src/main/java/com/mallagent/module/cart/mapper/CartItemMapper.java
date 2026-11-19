@@ -101,6 +101,15 @@ public interface CartItemMapper extends BaseMapper<CartItem> {
             """)
     List<CartItem> selectSelectedForUpdate(@Param("userId") Long userId);
 
+    @Select("""
+            SELECT id, user_id, sku_id, quantity, selected,
+                   created_at, updated_at, created_by, updated_by, version
+            FROM cart_item
+            WHERE user_id = #{userId} AND selected = 1
+            ORDER BY sku_id ASC
+            """)
+    List<CartItem> selectSelected(@Param("userId") Long userId);
+
     @Delete("DELETE FROM cart_item WHERE user_id = #{userId} AND selected = 1")
     int deleteSelected(@Param("userId") Long userId);
 }
