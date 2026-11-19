@@ -7,7 +7,7 @@ import com.mallagent.module.inventory.api.dto.InventoryCommandEvent;
 import com.mallagent.module.inventory.api.dto.StockCommand;
 import com.mallagent.module.inventory.api.dto.StockItem;
 import com.mallagent.module.inventory.api.dto.StockRestoreCommand;
-import com.mallagent.module.order.mapper.OrderInfoMapper;
+import com.mallagent.module.order.api.TradeOrderStatusClient;
 import com.mallagent.module.aftersale.mapper.AfterSaleOrderMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +31,7 @@ public class OutboxInventoryEventRecorder implements InventoryEventRecorder {
     private final OutboxEventMapper outboxEventMapper;
     private final ObjectMapper objectMapper;
     private final InventoryStockClient inventoryStockClient;
-    private final OrderInfoMapper orderInfoMapper;
+    private final TradeOrderStatusClient tradeOrderStatusClient;
     private final AfterSaleOrderMapper afterSaleOrderMapper;
 
     @org.springframework.beans.factory.annotation.Value("${mallagent.test.outbox-only:false}")
@@ -88,7 +88,7 @@ public class OutboxInventoryEventRecorder implements InventoryEventRecorder {
     private void confirmNow(String eventId, String orderNo, List<StockItem> items) {
         try {
             inventoryStockClient.confirm(new StockCommand(orderNo, items));
-            orderInfoMapper.updateInventoryStatus(orderNo, "CONFIRMED");
+            tradeOrderStatusClient.updateInventoryStatus(orderNo, "CONFIRMED");
             outboxEventMapper.markPublishedByEventId(eventId);
         } catch (Exception ex) {
             log.warn("即时库存确认失败，保留 Outbox 重试 orderNo={}", orderNo, ex);
@@ -98,7 +98,7 @@ public class OutboxInventoryEventRecorder implements InventoryEventRecorder {
     private void releaseNow(String eventId, String orderNo, List<StockItem> items) {
         try {
             inventoryStockClient.release(new StockCommand(orderNo, items));
-            orderInfoMapper.updateInventoryStatus(orderNo, "RELEASED");
+            tradeOrderStatusClient.updateInventoryStatus(orderNo, "RELEASED");
             outboxEventMapper.markPublishedByEventId(eventId);
         } catch (Exception ex) {
             log.warn("即时库存释放失败，保留 Outbox 重试 orderNo={}", orderNo, ex);

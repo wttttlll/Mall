@@ -54,6 +54,7 @@ function Stop-TrackedProcess {
 }
 
 Stop-TrackedProcess 'gateway'
+Stop-TrackedProcess 'trade'
 Stop-TrackedProcess 'inventory'
 Stop-TrackedProcess 'product'
 Stop-TrackedProcess 'user'
@@ -74,7 +75,7 @@ if ($StopInfrastructure) {
     Write-Host "Docker 基础设施未停止；如需停止，请使用 -StopInfrastructure。" -ForegroundColor DarkGray
 }
 
-foreach ($port in 8080, 18080, 18082, 18083, 18084, 18085, 18086, 18087, 18088, 5173) {
+foreach ($port in 8080, 18080, 18082, 18083, 18084, 18085, 18086, 18087, 18088, 18089, 18090, 5173) {
     $conn = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue
     if ($conn) {
         Write-Warning "端口 $port 仍被占用，可能是由 IDEA、npm run dev 等外部方式启动的 MallAgent 服务，脚本未处理。"

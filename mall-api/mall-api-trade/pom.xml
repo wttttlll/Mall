@@ -11,4 +11,5 @@
     <artifactId>mall-api-trade</artifactId>
     <packaging>jar</packaging>
     <name>mall-api-trade</name>
+    <dependencies><dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-openfeign-core</artifactId></dependency><dependency><groupId>org.springframework</groupId><artifactId>spring-web</artifactId></dependency></dependencies>
 </project>

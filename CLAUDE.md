@@ -343,7 +343,7 @@ com.mallagent.<module>
   - `docs/microservices/migration-progress.md`
   - `docs/microservices/migration-plan.md`
   - `docs/microservices/target-architecture.md`
-- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1/2/3/4/5/5.1 已通过，Phase 6 未开始。
+- 每个阶段验收后停止并等待技术负责人确认；Phase 0–6 已通过，Phase 7 未开始。
 - 迁移期间，本文件第 3.2 节的“迁移前单模块结构”仅作为历史基线；实际工程结构以 `target-architecture.md` 为准。
 - 迁移期间不增加优惠券、秒杀、Elasticsearch、AI Agent 等新业务功能。
 

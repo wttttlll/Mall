@@ -28,6 +28,7 @@
         <module>mall-inventory</module>
         <module>mall-inventory-service</module>
         <module>mall-trade</module>
+        <module>mall-trade-service</module>
         <module>mall-payment</module>
         <module>mall-aftersale</module>
         <module>mall-content</module>

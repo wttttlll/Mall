@@ -139,7 +139,7 @@ mallagent:
   internal:
     token-secret: ${MALL_INTERNAL_TOKEN_SECRET:}
     max-clock-skew: ${MALL_INTERNAL_CLOCK_SKEW:5m}
-    allowed-callers: ${MALL_INTERNAL_ALLOWED_CALLERS:mall-app}
+    allowed-callers: ${MALL_INTERNAL_ALLOWED_CALLERS:mall-app,mall-trade}
   inventory:
     mq:
       exchange: ${INVENTORY_MQ_EXCHANGE:mallagent.inventory.exchange}

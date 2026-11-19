@@ -1,6 +1,7 @@
 package com.mallagent.inventory.client;
 
 import com.mallagent.framework.security.ServiceTokenSigner;
+import com.mallagent.framework.security.ServiceRequestSignature;
 import feign.RequestInterceptor;
 import feign.RequestTemplate;
 import org.slf4j.MDC;
@@ -21,7 +22,7 @@ public class InventoryServiceTokenFeignInterceptor implements RequestInterceptor
     @Override
     public void apply(RequestTemplate template) {
         String target = template.feignTarget().name();
-        template.header(ServiceTokenSigner.HEADER, signer.sign("mall-inventory", target));
+        template.header(ServiceTokenSigner.HEADER, signer.sign("mall-inventory", target, template.method(), template.path() + (template.queryLine() == null ? "" : template.queryLine()), ServiceRequestSignature.bodyHash(template.body())));
         template.header("X-Caller-Service", "mall-inventory");
         String traceId = MDC.get("traceId");
         if (traceId != null) {

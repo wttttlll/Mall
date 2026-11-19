@@ -37,12 +37,20 @@ public class ServiceTokenSigner {
     }
 
     public String sign(String caller, String target) {
+        return sign(caller, target, "GET", "/", "");
+    }
+
+    public String sign(String caller, String target, String method, String path, String bodyHash) {
         if (caller == null || caller.isBlank() || target == null || target.isBlank()) {
             throw new IllegalArgumentException("服务 Token 必须包含调用方和目标服务");
         }
+        String safeMethod = method == null ? "" : method;
+        String safePath = path == null ? "" : path;
+        String safeBody = bodyHash == null ? "" : bodyHash;
         long timestamp = Instant.now().getEpochSecond();
         String nonce = UUID.randomUUID().toString().replace("-", "");
-        String payload = caller + "|" + target + "|" + timestamp + "|" + nonce;
+        String payload = caller + "|" + target + "|" + safeMethod + "|" + safePath + "|"
+                + safeBody + "|" + timestamp + "|" + nonce;
         return payload + "|" + Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(hmac(payload, caller, target));
     }

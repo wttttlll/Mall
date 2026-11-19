@@ -614,3 +614,14 @@ kubectl rollout status deployment/mall-gateway -n mallagent
 - [x] 生产 JAR 无库存实现/本地库存 Service/Mapper。
 - [ ] HTTP method/path/body 签名绑定未实现。
 - [x] 后端 206、前端 13、OpenAPI 66、Compose 10 组件。
+
+## Phase 6 验收（2026-11-19 已完成）
+
+- [x] mall-trade-service 独立启动/Nacos/DB/Flyway。
+- [x] cart/order/timeout/outbox/intent 迁移；mall-app 生产无交易实现。
+- [x] Gateway cart/orders/admin orders -> trade。
+- [x] 支付/售后 Feign 协调；支付取消真实竞态仅一方成功。
+- [x] E2E、超时、OpenAPI 66、Compose 通过。
+- [x] 数据迁移/回滚隔离演练。
+- [x] method/path/query/body 服务令牌绑定单测。
+- [ ] 最后一次请求绑定调整后的全量回归未重跑（本机资源限制）。

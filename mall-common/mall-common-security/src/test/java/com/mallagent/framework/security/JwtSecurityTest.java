@@ -103,6 +103,28 @@ class JwtSecurityTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void serviceTokenBindsMethodPathAndBody() {
+        InternalAuthProperties internal = new InternalAuthProperties();
+        internal.setTokenSecret("test-internal-secret-0123456789abcdef");
+        ServiceTokenSigner signer = new ServiceTokenSigner(internal);
+        ServiceTokenVerifier verifier = new ServiceTokenVerifier(internal);
+        String bodyHash = ServiceRequestSignature.bodyHash("{\"a\":1}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String token = signer.sign("mall-app", "mall-inventory", "POST",
+                "/internal/inventory/reservations", bodyHash);
+        assertThat(verifier.verifyClaims(token, "mall-inventory", "POST",
+                "/internal/inventory/reservations", bodyHash).caller()).isEqualTo("mall-app");
+        assertThatThrownBy(() -> verifier.verifyClaims(token, "mall-inventory", "PUT",
+                "/internal/inventory/reservations", bodyHash))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> verifier.verifyClaims(token, "mall-inventory", "POST",
+                "/internal/inventory/confirmations", bodyHash))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> verifier.verifyClaims(token, "mall-inventory", "POST",
+                "/internal/inventory/reservations", "different"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private JwtProperties properties(KeyPair pair, String issuer, String audience) {
         JwtProperties properties = new JwtProperties();
         properties.setPrivateKey(Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));

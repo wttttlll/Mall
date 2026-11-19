@@ -1,4 +1,4 @@
-package com.mallagent.outbox;
+package com.mallagent.trade.outbox;
 
 import com.mallagent.module.inventory.api.InventoryStockClient;
 import com.mallagent.module.order.mapper.OrderInfoMapper;

@@ -16,6 +16,8 @@ services:
       MALL_PRODUCT_DB_PASSWORD: ${MALL_PRODUCT_DB_PASSWORD:?请在 .env 中设置 MALL_PRODUCT_DB_PASSWORD}
       MALL_INVENTORY_DB_USER: ${MALL_INVENTORY_DB_USER:-mall_inventory}
       MALL_INVENTORY_DB_PASSWORD: ${MALL_INVENTORY_DB_PASSWORD:?请在 .env 中设置 MALL_INVENTORY_DB_PASSWORD}
+      MALL_TRADE_DB_USER: ${MALL_TRADE_DB_USER:-mall_trade}
+      MALL_TRADE_DB_PASSWORD: ${MALL_TRADE_DB_PASSWORD:?请在 .env 中设置 MALL_TRADE_DB_PASSWORD}
       TZ: Asia/Shanghai
     ports:
       # 默认使用 3307，避免与本机已运行的 MySQL 3306 端口冲突
@@ -154,7 +156,7 @@ services:
       MALLAGENT_ORDER_INTENT_RECONCILE_INTERVAL_MS: ${MALLAGENT_ORDER_INTENT_RECONCILE_INTERVAL_MS:-5000}
       JWT_PUBLIC_KEY_PATH: /run/secrets/jwt/public.pem
       MALL_INTERNAL_TOKEN_SECRET: ${MALL_INTERNAL_TOKEN_SECRET:?请在 .env 中设置 MALL_INTERNAL_TOKEN_SECRET}
-      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-user=${MALL_INTERNAL_APP_USER_SECRET},mall-app:mall-product=${MALL_INTERNAL_APP_PRODUCT_SECRET},mall-app:mall-inventory=${MALL_INTERNAL_APP_INVENTORY_SECRET}"
+      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-user=${MALL_INTERNAL_APP_USER_SECRET},mall-app:mall-product=${MALL_INTERNAL_APP_PRODUCT_SECRET},mall-app:mall-inventory=${MALL_INTERNAL_APP_INVENTORY_SECRET},mall-app:mall-trade=${MALL_INTERNAL_APP_TRADE_SECRET}"
       # 本地演示默认开启文档；生产/局域网部署建议设为 false。
       SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
       SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
@@ -216,7 +218,7 @@ services:
       JWT_AUDIENCE: mallagent-api
       JWT_KEY_ID: ${JWT_KEY_ID:-mallagent-2026-11}
       MALL_INTERNAL_TOKEN_SECRET: ${MALL_INTERNAL_TOKEN_SECRET:?请在 .env 中设置 MALL_INTERNAL_TOKEN_SECRET}
-      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-user=${MALL_INTERNAL_APP_USER_SECRET},mall-gateway:mall-user=${MALL_INTERNAL_GATEWAY_USER_SECRET},mall-product:mall-user=${MALL_INTERNAL_PRODUCT_USER_SECRET},mall-inventory:mall-user=${MALL_INTERNAL_INVENTORY_USER_SECRET}"
+      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-user=${MALL_INTERNAL_APP_USER_SECRET},mall-gateway:mall-user=${MALL_INTERNAL_GATEWAY_USER_SECRET},mall-product:mall-user=${MALL_INTERNAL_PRODUCT_USER_SECRET},mall-inventory:mall-user=${MALL_INTERNAL_INVENTORY_USER_SECRET},mall-trade:mall-user=${MALL_INTERNAL_TRADE_USER_SECRET}"
       ADMIN_INIT_PASSWORD: ${ADMIN_INIT_PASSWORD:?请在 .env 中设置 ADMIN_INIT_PASSWORD}
       SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
       SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
@@ -270,8 +272,8 @@ services:
       JWT_AUDIENCE: mallagent-api
       JWT_KEY_ID: ${JWT_KEY_ID:-mallagent-2026-11}
       MALL_INTERNAL_TOKEN_SECRET: ${MALL_INTERNAL_TOKEN_SECRET:?请在 .env 中设置 MALL_INTERNAL_TOKEN_SECRET}
-      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-product=${MALL_INTERNAL_APP_PRODUCT_SECRET},mall-inventory:mall-product=${MALL_INTERNAL_INVENTORY_PRODUCT_SECRET},mall-product:mall-user=${MALL_INTERNAL_PRODUCT_USER_SECRET}"
-      MALL_INTERNAL_ALLOWED_CALLERS: mall-app,mall-inventory
+      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-product=${MALL_INTERNAL_APP_PRODUCT_SECRET},mall-inventory:mall-product=${MALL_INTERNAL_INVENTORY_PRODUCT_SECRET},mall-product:mall-user=${MALL_INTERNAL_PRODUCT_USER_SECRET},mall-trade:mall-product=${MALL_INTERNAL_TRADE_PRODUCT_SECRET}"
+      MALL_INTERNAL_ALLOWED_CALLERS: mall-app,mall-inventory,mall-trade
       SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
       SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
       NACOS_ADDR: nacos:8848
@@ -328,8 +330,8 @@ services:
       JWT_AUDIENCE: mallagent-api
       JWT_KEY_ID: ${JWT_KEY_ID:-mallagent-2026-11}
       MALL_INTERNAL_TOKEN_SECRET: ${MALL_INTERNAL_TOKEN_SECRET:?请在 .env 中设置 MALL_INTERNAL_TOKEN_SECRET}
-      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-inventory=${MALL_INTERNAL_APP_INVENTORY_SECRET},mall-inventory:mall-user=${MALL_INTERNAL_INVENTORY_USER_SECRET},mall-inventory:mall-product=${MALL_INTERNAL_INVENTORY_PRODUCT_SECRET}"
-      MALL_INTERNAL_ALLOWED_CALLERS: mall-app
+      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-inventory=${MALL_INTERNAL_APP_INVENTORY_SECRET},mall-inventory:mall-user=${MALL_INTERNAL_INVENTORY_USER_SECRET},mall-inventory:mall-product=${MALL_INTERNAL_INVENTORY_PRODUCT_SECRET},mall-trade:mall-inventory=${MALL_INTERNAL_TRADE_INVENTORY_SECRET}"
+      MALL_INTERNAL_ALLOWED_CALLERS: mall-app,mall-trade
       INVENTORY_MQ_EXCHANGE: ${INVENTORY_MQ_EXCHANGE:-mallagent.inventory.exchange}
       INVENTORY_MQ_QUEUE: ${INVENTORY_MQ_QUEUE:-mallagent.inventory.command.queue}
       INVENTORY_MQ_ROUTING_KEY: ${INVENTORY_MQ_ROUTING_KEY:-inventory.command}
@@ -337,6 +339,75 @@ services:
       INVENTORY_MQ_DLQ: ${INVENTORY_MQ_DLQ:-mallagent.inventory.command.dlq}
       MALLAGENT_TEST_FAILPOINTS_ENABLED: ${MALLAGENT_TEST_FAILPOINTS_ENABLED:-false}
       MALLAGENT_TEST_FAILPOINT_CONSUMER_AFTER_COMMIT: ${MALLAGENT_TEST_FAILPOINT_CONSUMER_AFTER_COMMIT:-false}
+      SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
+      SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
+      NACOS_ADDR: nacos:8848
+      NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
+      NACOS_PASSWORD: ${NACOS_ADMIN_PASSWORD:?请在 .env 中设置 NACOS_ADMIN_PASSWORD}
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-public}
+      NACOS_GROUP: ${NACOS_GROUP:-MALLAGENT}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./.run/jwt/public.pem:/run/secrets/jwt/public.pem:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+      nacos-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+
+  trade:
+    build:
+      context: .
+      dockerfile: Dockerfile.trade
+      args:
+        MAVEN_IMAGE: ${MAVEN_IMAGE:-maven:3.9-eclipse-temurin-21}
+        JRE_IMAGE: ${JRE_IMAGE:-eclipse-temurin:21-jre-jammy}
+    container_name: mallagent-trade
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      SERVER_PORT: 8080
+      MANAGEMENT_PORT: 8081
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MALL_TRADE_DB_NAME:-mall_trade}
+      MYSQL_USER: ${MALL_TRADE_DB_USER:-mall_trade}
+      MYSQL_PASSWORD: ${MALL_TRADE_DB_PASSWORD:?请在 .env 中设置 MALL_TRADE_DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_DATABASE: 0
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-mallagent}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?请在 .env 中设置 RABBITMQ_PASSWORD}
+      JWT_PUBLIC_KEY_PATH: /run/secrets/jwt/public.pem
+      JWT_ISSUER: mallagent
+      JWT_AUDIENCE: mallagent-api
+      JWT_KEY_ID: ${JWT_KEY_ID:-mallagent-2026-11}
+      MALL_INTERNAL_TOKEN_SECRET: ${MALL_INTERNAL_TOKEN_SECRET:?请在 .env 中设置 MALL_INTERNAL_TOKEN_SECRET}
+      MALL_INTERNAL_PAIR_SECRETS: "mall-app:mall-trade=${MALL_INTERNAL_APP_TRADE_SECRET},mall-trade:mall-user=${MALL_INTERNAL_TRADE_USER_SECRET},mall-trade:mall-product=${MALL_INTERNAL_TRADE_PRODUCT_SECRET},mall-trade:mall-inventory=${MALL_INTERNAL_TRADE_INVENTORY_SECRET}"
+      MALL_INTERNAL_ALLOWED_CALLERS: mall-app,mall-trade
+      MALLAGENT_ORDER_TIMEOUT_MINUTES: ${MALLAGENT_ORDER_TIMEOUT_MINUTES:-30}
+      MALLAGENT_ORDER_TIMEOUT_SCAN_INTERVAL_MS: ${MALLAGENT_ORDER_TIMEOUT_SCAN_INTERVAL_MS:-60000}
+      MALLAGENT_ORDER_INTENT_STALE_SECONDS: ${MALLAGENT_ORDER_INTENT_STALE_SECONDS:-60}
+      MALLAGENT_ORDER_INTENT_RECONCILE_INTERVAL_MS: ${MALLAGENT_ORDER_INTENT_RECONCILE_INTERVAL_MS:-5000}
+      INVENTORY_MQ_EXCHANGE: ${INVENTORY_MQ_EXCHANGE:-mallagent.inventory.exchange}
+      INVENTORY_MQ_QUEUE: ${INVENTORY_MQ_QUEUE:-mallagent.inventory.command.queue}
+      INVENTORY_MQ_ROUTING_KEY: ${INVENTORY_MQ_ROUTING_KEY:-inventory.command}
+      INVENTORY_MQ_DLX: ${INVENTORY_MQ_DLX:-mallagent.inventory.dlx}
+      INVENTORY_MQ_DLQ: ${INVENTORY_MQ_DLQ:-mallagent.inventory.command.dlq}
       SPRINGDOC_API_DOCS_ENABLED: ${SPRINGDOC_API_DOCS_ENABLED:-true}
       SPRINGDOC_SWAGGER_UI_ENABLED: ${SPRINGDOC_SWAGGER_UI_ENABLED:-true}
       NACOS_ADDR: nacos:8848
@@ -410,6 +481,8 @@ services:
       product:
         condition: service_healthy
       inventory:
+        condition: service_healthy
+      trade:
         condition: service_healthy
       backend:
         condition: service_healthy

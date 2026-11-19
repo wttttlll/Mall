@@ -91,6 +91,8 @@ $productPort = [int](Get-EnvValue $envValues 'PRODUCT_PORT' '18085')
 $productManagementPort = [int](Get-EnvValue $envValues 'PRODUCT_MANAGEMENT_PORT' '18086')
 $inventoryPort = [int](Get-EnvValue $envValues 'INVENTORY_PORT' '18087')
 $inventoryManagementPort = [int](Get-EnvValue $envValues 'INVENTORY_MANAGEMENT_PORT' '18088')
+$tradePort = [int](Get-EnvValue $envValues 'TRADE_PORT' '18089')
+$tradeManagementPort = [int](Get-EnvValue $envValues 'TRADE_MANAGEMENT_PORT' '18090')
 $gatewayPort = [int](Get-EnvValue $envValues 'GATEWAY_PORT' '8080')
 $gatewayManagementPort = [int](Get-EnvValue $envValues 'GATEWAY_MANAGEMENT_PORT' '18084')
 
@@ -113,6 +115,10 @@ if ($productOwner -and -not (Test-MallAgentOwner $productOwner)) {
 $inventoryOwner = Get-PortOwner $inventoryPort
 if ($inventoryOwner -and -not (Test-MallAgentOwner $inventoryOwner)) {
     throw "Port $inventoryPort is occupied by $($inventoryOwner.Name) (PID $($inventoryOwner.ProcessId))."
+}
+$tradeOwner = Get-PortOwner $tradePort
+if ($tradeOwner -and -not (Test-MallAgentOwner $tradeOwner)) {
+    throw "Port $tradePort is occupied by $($tradeOwner.Name) (PID $($tradeOwner.ProcessId))."
 }
 if ($gatewayOwner) {
     Write-Host "MallAgent gateway is already running on port $gatewayPort." -ForegroundColor Green
@@ -251,6 +257,25 @@ Set-Content -LiteralPath (Join-Path $RunDir 'inventory.pid') -Value $inventory.I
 Write-Host "mall-inventory started, PID $($inventory.Id), port $inventoryPort" -ForegroundColor Green
 Wait-HttpOk -Url "http://localhost:$inventoryManagementPort/actuator/health/readiness" -Seconds 150 -Label 'mall-inventory readiness'
 
+# mall-trade owns cart/order; payment/aftersale stay in mall-app.
+$env:SERVER_PORT = "$tradePort"
+$env:MANAGEMENT_PORT = "$tradeManagementPort"
+$env:MYSQL_DATABASE = Get-EnvValue $envValues 'MALL_TRADE_DB_NAME' 'mall_trade'
+$env:MYSQL_USER = Get-EnvValue $envValues 'MALL_TRADE_DB_USER' 'mall_trade'
+$env:MYSQL_PASSWORD = Get-EnvValue $envValues 'MALL_TRADE_DB_PASSWORD' ''
+$env:MALL_INTERNAL_ALLOWED_CALLERS = 'mall-app'
+$env:MALL_INTERNAL_PAIR_SECRETS = Get-InternalPairs $envValues @("mall-app:mall-trade|MALL_INTERNAL_APP_TRADE_SECRET","mall-trade:mall-user|MALL_INTERNAL_TRADE_USER_SECRET","mall-trade:mall-product|MALL_INTERNAL_TRADE_PRODUCT_SECRET","mall-trade:mall-inventory|MALL_INTERNAL_TRADE_INVENTORY_SECRET")
+$env:JWT_PRIVATE_KEY_PATH = ''
+$tradeJar = Join-Path $Root 'mall-trade-service	argetmall-trade-service-0.0.1-SNAPSHOT.jar'
+$trade = Start-Process -FilePath 'java' -ArgumentList @('-jar', $tradeJar) `
+    -WorkingDirectory $Root `
+    -RedirectStandardOutput (Join-Path $RunDir 'trade.log') `
+    -RedirectStandardError (Join-Path $RunDir 'trade.err.log') `
+    -WindowStyle Hidden -PassThru
+Set-Content -LiteralPath (Join-Path $RunDir 'trade.pid') -Value $trade.Id
+Write-Host "mall-trade started, PID $($trade.Id), port $tradePort" -ForegroundColor Green
+Wait-HttpOk -Url "http://localhost:$tradeManagementPort/actuator/health/readiness" -Seconds 150 -Label 'mall-trade readiness'
+
 # Restore mall-app DB values before any later process reuses the shell env.
 $env:MYSQL_DATABASE = Get-EnvValue $envValues 'MYSQL_DATABASE' 'mallagent'
 $env:MYSQL_USER = Get-EnvValue $envValues 'MYSQL_USER' 'mallagent'
@@ -306,6 +331,7 @@ Write-Host "mall-app direct: http://localhost:$backendPort/api/v1/system/health"
 Write-Host "mall-user:       http://localhost:$userPort"
 Write-Host "mall-product:    http://localhost:$productPort"
 Write-Host "mall-inventory:  http://localhost:$inventoryPort"
+Write-Host "mall-trade:      http://localhost:$tradePort"
 Write-Host "Nacos console:   http://localhost:8849"
 Write-Host 'Logs: .run\gateway.log, .run\backend.log, .run\user.log, .run\product.log, .run\frontend.log'
 Write-Host 'Stop: powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1'

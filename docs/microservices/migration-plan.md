@@ -856,3 +856,7 @@ Phase 0 基线
 ## Phase 5.1 补强（2026-11-19 已完成）
 
 Phase 5 后新增小范围可靠性与安全补强：Reserve 响应丢失、Publisher/Consumer 精确窗口、库存网络隔离、售后回补状态、pairwise HMAC。不扩大服务拆分；Phase 6 仍为 trade。
+
+## Phase 6 交易服务拆分（2026-11-19 已完成）
+
+`mall-trade-service` 独立；支付/售后仍在 mall-app，通过 Feign 协调；下一阶段 Phase 7 支付服务。

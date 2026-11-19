@@ -645,3 +645,7 @@ WHERE updated_at > :cutover_time;
 - [ ] 测试库按服务隔离，E2E 使用独立 schema 集。
 - [ ] 旧库在全部验收前保持只读可用。
 - [ ] 数据迁移脚本、校验脚本、回滚脚本已入库并演练过一次。
+
+## Phase 6：mall_trade
+
+`mall_trade` schema/账号已启用：`cart_item`、`cart_idempotency`、`order_info`、`order_item`、`order_creation_intent`、`outbox_event`。支付单仍在 `mallagent`。迁移脚本 `scripts/migration/phase6/`，隔离演练/回滚通过；实际数据未切换。

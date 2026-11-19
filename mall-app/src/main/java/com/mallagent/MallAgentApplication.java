@@ -28,7 +28,8 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 @EnableFeignClients(basePackages = {
         "com.mallagent.module.user.api",
         "com.mallagent.module.inventory.api",
-        "com.mallagent.module.product.api"
+        "com.mallagent.module.product.api",
+        "com.mallagent.module.order.api"
 })
 public class MallAgentApplication {
 

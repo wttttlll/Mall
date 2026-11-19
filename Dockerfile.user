@@ -15,6 +15,7 @@ COPY mall-product-service ./mall-product-service
 COPY mall-inventory ./mall-inventory
 COPY mall-inventory-service ./mall-inventory-service
 COPY mall-trade ./mall-trade
+COPY mall-trade-service ./mall-trade-service
 COPY mall-payment ./mall-payment
 COPY mall-aftersale ./mall-aftersale
 COPY mall-content ./mall-content

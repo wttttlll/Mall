@@ -89,6 +89,18 @@ spring:
               uri: lb://mall-inventory
               predicates:
                 - Path=/api/v1/admin/inventory/**
+            - id: mall-trade-cart
+              uri: lb://mall-trade
+              predicates:
+                - Path=/api/v1/cart/**
+            - id: mall-trade-orders
+              uri: lb://mall-trade
+              predicates:
+                - Path=/api/v1/orders/**
+            - id: mall-trade-admin-orders
+              uri: lb://mall-trade
+              predicates:
+                - Path=/api/v1/admin/orders/**
             - id: mall-app-api
               uri: lb://mall-app
               predicates:

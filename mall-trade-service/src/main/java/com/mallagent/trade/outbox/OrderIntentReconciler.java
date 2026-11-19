@@ -1,4 +1,4 @@
-package com.mallagent.outbox;
+package com.mallagent.trade.outbox;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;

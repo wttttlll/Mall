@@ -38,15 +38,21 @@ public class ServiceTokenVerifier {
      * 校验并返回调用方服务名；非法时抛 IllegalArgumentException。
      */
     public String verify(String token, String expectedTarget) {
-        return verifyClaims(token, expectedTarget).caller();
+        return verifyClaims(token, expectedTarget, null, null, null).caller();
     }
 
     public ServiceTokenClaims verifyClaims(String token, String expectedTarget) {
+        return verifyClaims(token, expectedTarget, null, null, null);
+    }
+
+    public ServiceTokenClaims verifyClaims(String token, String expectedTarget,
+                                           String expectedMethod, String expectedPath,
+                                           String expectedBodyHash) {
         if (token == null) {
             throw new IllegalArgumentException("缺少服务 Token");
         }
         String[] parts = token.split("\\|");
-        if (parts.length != 5) {
+        if (parts.length != 8) {
             throw new IllegalArgumentException("服务 Token 格式不合法");
         }
         String caller = parts[0];
@@ -54,9 +60,21 @@ public class ServiceTokenVerifier {
         if (target == null || !target.equals(expectedTarget)) {
             throw new IllegalArgumentException("服务 Token 目标服务不匹配");
         }
+        String method = parts[2];
+        String requestPath = parts[3];
+        String bodyHash = parts[4];
+        if (expectedMethod != null && !expectedMethod.equals(method)) {
+            throw new IllegalArgumentException("服务 Token 方法不匹配");
+        }
+        if (expectedPath != null && !expectedPath.equals(requestPath)) {
+            throw new IllegalArgumentException("服务 Token 路径不匹配");
+        }
+        if (expectedBodyHash != null && !expectedBodyHash.equals(bodyHash)) {
+            throw new IllegalArgumentException("服务 Token 请求体不匹配");
+        }
         long timestamp;
         try {
-            timestamp = Long.parseLong(parts[2]);
+            timestamp = Long.parseLong(parts[5]);
         } catch (NumberFormatException ex) {
             throw new IllegalArgumentException("服务 Token 时间戳不合法", ex);
         }
@@ -64,18 +82,19 @@ public class ServiceTokenVerifier {
         if (Math.abs(now - timestamp) > properties.getMaxClockSkew().toSeconds()) {
             throw new IllegalArgumentException("服务 Token 已过期");
         }
-        String payload = caller + "|" + target + "|" + parts[2] + "|" + parts[3];
+        String payload = caller + "|" + target + "|" + method + "|" + requestPath + "|"
+                + bodyHash + "|" + parts[5] + "|" + parts[6];
         byte[] expected = hmac(payload, caller, target);
         byte[] actual;
         try {
-            actual = Base64.getUrlDecoder().decode(parts[4]);
+            actual = Base64.getUrlDecoder().decode(parts[7]);
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("服务 Token 签名不合法", ex);
         }
         if (!MessageDigest.isEqual(expected, actual)) {
             throw new IllegalArgumentException("服务 Token 签名不匹配");
         }
-        return new ServiceTokenClaims(caller, parts[3], timestamp);
+        return new ServiceTokenClaims(caller, parts[6], timestamp, method, requestPath, bodyHash);
     }
 
     private String secretFor(String caller, String target) {

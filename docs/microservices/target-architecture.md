@@ -725,3 +725,7 @@ frontend
 6. 不删除测试、不降低断言；跨服务事务测试改为不变量/补偿测试。
 7. 新增依赖必须先说明用途、版本兼容性和影响，获得技术负责人确认。
 8. 不在本阶段实现新业务功能；迁移完成后再按优先级增加优惠券等。
+
+## Phase 6 实际
+
+`mall-trade` 已注册；Gateway `/api/v1/cart/**`、`/api/v1/orders/**`、`/api/v1/admin/orders/**` -> `lb://mall-trade`。支付/售后仍在 `mall-app`，通过 Feign 访问 trade 内部订单接口。

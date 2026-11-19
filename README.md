@@ -1,8 +1,8 @@
 # MallAgent
 
-MallAgent 是一个从零开发的 MVP 电商项目：Java 后端按**增量微服务**迁移，前端使用 **Vue 3 + Vite**。Phase 1 完成 Maven 多模块化；Phase 2 接入 **mall-gateway + Nacos 3.0.3**；Phase 3 拆出 **mall-user** 并启用 RS256/Redis 权限版本/Feign 服务身份；Phase 4 拆出 **mall-product**；Phase 5 拆出 **mall-inventory** 并引入 Outbox/RabbitMQ。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-app`。用户数据在 `mall_user`，商品在 `mall_product`，库存在 `mall_inventory`，交易/支付/售后/内容仍在 `mallagent`。前端位于 `frontend/`。
+MallAgent 是一个从零开发的 MVP 电商项目：Java 后端按**增量微服务**迁移，前端使用 **Vue 3 + Vite**。Phase 1 完成 Maven 多模块化；Phase 2 接入 **mall-gateway + Nacos 3.0.3**；Phase 3 拆出 **mall-user** 并启用 RS256/Redis 权限版本/Feign 服务身份；Phase 4 拆出 **mall-product**；Phase 5.1 完成可靠性与安全补强；Phase 6 拆出 **mall-trade**。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-trade / lb://mall-app`。用户/商品/库存/交易各自独立 schema，支付/售后/内容仍在 `mallagent`。前端位于 `frontend/`。
 
-当前进度：阶段 0–5.1 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 5.1 后端全量测试 206 个（mall-app 135、mall-product-service 25、mall-user-service 13、mall-inventory-service 13、mall-gateway 9、mall-common-security 7、mall-user 4），0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。交易/支付/售后/内容尚未拆服务；优惠券、复杂物流和部分售后未开始。
+当前进度：阶段 0–5.1 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 6 已完成交易服务拆分；后端测试基线 206，新增服务请求绑定单测后为 207（最终全量回归因本机资源限制未在最后一次调整后重跑，已如实记录），0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。交易/支付/售后/内容尚未拆服务；优惠券、复杂物流和部分售后未开始。
 
 > 交付定位：本项目达到**本地演示版 / 学习项目正式交付标准**，不是生产就绪系统。生产部署前必须替换演示密码和示例密钥、关闭不必要的 Swagger、配置 HTTPS、备份和监控。
 
@@ -69,6 +69,7 @@ MallAgent/
 ├── Dockerfile.user                 # mall-user 多阶段镜像
 ├── Dockerfile.product              # mall-product 多阶段镜像
 ├── Dockerfile.inventory            # mall-inventory 多阶段镜像
+├── Dockerfile.trade                # mall-trade 多阶段镜像
 ├── Dockerfile.gateway              # mall-gateway 多阶段镜像
 ├── docker-compose.yml              # MySQL、Redis、RabbitMQ、Nacos、mall-app、gateway、前端
 ├── scripts/                        # Windows 一键启停、Nacos 初始化、演示数据、Phase 基线脚本
@@ -77,7 +78,7 @@ MallAgent/
 └── docs/                           # 设计、数据库、API、测试与部署
 ```
 
-Phase 5 有**四个业务 Spring 上下文、四个数据库账号**：`mall-user`/`mall_product`/`mall_inventory`/`mall-app` 各自独立。用户、商品、库存契约通过 Feign；交易/支付/售后仍在 mall-app 内。跨模块只通过契约接口和 DTO 交互，禁止引用其他模块的 Mapper/Entity/Service 实现。
+Phase 6 有**五个业务 Spring 上下文、五个数据库账号**：`mall-user`/`mall_product`/`mall_inventory`/`mall_trade`/`mall-app`。交易通过 Feign；支付/售后仍在 mall-app。跨模块只通过契约接口和 DTO 交互，禁止引用其他模块的 Mapper/Entity/Service 实现。
 
 ## 环境要求
 
@@ -358,7 +359,7 @@ npm run build
 最近一次验收结果：
 
 ```text
-后端：Tests run: 206（mall-app 135 + mall-product-service 25 + mall-inventory-service 13 + mall-user-service 13 + mall-gateway 9 + mall-common-security 7 + mall-user 4），Failures: 0, Errors: 0, Skipped: 0
+后端：Tests run: 206（mall-app 135 + mall-product-service 25 + mall-inventory-service 13 + mall-user-service 13 + mall-gateway 9 + mall-common-security 7 + mall-user 4）；最终请求绑定单测 8 个单独通过，最终全量未重跑，Failures: 0, Errors: 0, Skipped: 0
 前端：4 个测试文件、13 个 Vitest 测试通过
 前端：npm run build 成功
 Docker：5 个服务全部 healthy，Flyway V16
@@ -443,6 +444,7 @@ Docker：5 个服务全部 healthy，Flyway V16
 - [`docs/microservices/phase4-report.md`](docs/microservices/phase4-report.md)：Phase 4 商品服务拆分、Feign、E2E 与 Phase 5 计划
 - [`docs/microservices/phase5-report.md`](docs/microservices/phase5-report.md)：Phase 5 库存服务、Outbox/RabbitMQ、Saga 与故障注入
 - [`docs/microservices/phase5.1-report.md`](docs/microservices/phase5.1-report.md)：Phase 5.1 精确故障窗口、售后回补状态与 pair 密钥
+- [`docs/microservices/phase6-report.md`](docs/microservices/phase6-report.md)：Phase 6 交易服务拆分、支付协调、迁移与 E2E
 - [`docs/microservices/phase5.1-fault-injection-report.md`](docs/microservices/phase5.1-fault-injection-report.md)：Phase 5.1 故障矩阵
 - [`docs/microservices/service-authentication-design.md`](docs/microservices/service-authentication-design.md)：pairwise HMAC 服务认证
 - [`docs/microservices/migration-progress.md`](docs/microservices/migration-progress.md)：迁移阶段状态

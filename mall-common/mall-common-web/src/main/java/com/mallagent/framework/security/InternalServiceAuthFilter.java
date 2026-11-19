@@ -18,6 +18,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 
 /**
  * 校验 /internal/** 请求的服务身份。
@@ -57,9 +59,16 @@ public class InternalServiceAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
+        CachedBodyHttpServletRequest wrapped;
         try {
+            wrapped = new CachedBodyHttpServletRequest(request);
+            String method = request.getMethod();
+            String path = request.getRequestURI()
+                    + (request.getQueryString() == null ? "" : "?" + request.getQueryString());
+            String bodyHash = HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(wrapped.getBody()));
             ServiceTokenClaims claims = verifier.verifyClaims(
-                    request.getHeader(ServiceTokenSigner.HEADER), serviceName);
+                    request.getHeader(ServiceTokenSigner.HEADER), serviceName, method, path, bodyHash);
             String caller = claims.caller();
             if (!properties.getAllowedCallers().contains(caller)) {
                 throw new IllegalArgumentException("调用方服务不在白名单");
@@ -74,6 +83,9 @@ public class InternalServiceAuthFilter extends OncePerRequestFilter {
         } catch (IllegalArgumentException ex) {
             writeUnauthorized(response);
             return;
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            writeUnauthorized(response);
+            return;
         } catch (DataAccessException ex) {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -82,7 +94,7 @@ public class InternalServiceAuthFilter extends OncePerRequestFilter {
                     Result.error(CommonErrorCode.SERVICE_UNAVAILABLE, "服务身份缓存不可用"));
             return;
         }
-        filterChain.doFilter(request, response);
+        filterChain.doFilter(wrapped, response);
     }
 
     private void writeUnauthorized(HttpServletResponse response) throws IOException {

@@ -496,3 +496,13 @@ Client -> Gateway
 - 售后：inventory_status/error/retry/next_retry + 内部查询 + reconciler。
 - 认证：caller-target pair HMAC + target/allowlist + nonce；共享主密钥退出生产 Compose。
 - 剩余：HTTP method/path/body 签名绑定、pair HMAC 对称边界、实际数据迁移。
+
+## 9.6 Phase 6 实施记录（2026-11-19）
+
+- `mall-trade-service` 独立，`mall_trade` schema；cart/order/timeout/outbox/intent。
+- 支付/售后留在 mall-app，通过 Feign 调用 trade 内部订单接口。
+- 支付本地事务 + trade markPaid；取消/支付通过 trade 订单行锁裁决。
+- 订单确认/释放 Outbox 在 trade；支付确认 Outbox 仍在 app。
+- Gateway 路由 cart/orders/admin orders -> trade。
+- 服务令牌增加 method/path/query/body 绑定。
+- 剩余：支付完全独立协调 Saga、实际数据迁移、K8s、最终全量回归未重跑。

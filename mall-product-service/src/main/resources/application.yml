@@ -127,7 +127,7 @@ mallagent:
   internal:
     token-secret: ${MALL_INTERNAL_TOKEN_SECRET:}
     max-clock-skew: ${MALL_INTERNAL_CLOCK_SKEW:5m}
-    allowed-callers: ${MALL_INTERNAL_ALLOWED_CALLERS:mall-app,mall-inventory}
+    allowed-callers: ${MALL_INTERNAL_ALLOWED_CALLERS:mall-app,mall-inventory,mall-trade}
   product:
     cache:
       category-tree-ttl: 1h

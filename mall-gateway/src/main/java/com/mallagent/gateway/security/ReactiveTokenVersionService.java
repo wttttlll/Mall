@@ -78,7 +78,7 @@ public class ReactiveTokenVersionService {
         return webClient.get()
                 .uri("/internal/auth/version/{userId}", userId)
                 .header(ServiceTokenSigner.HEADER,
-                        serviceTokenSigner.sign("mall-gateway", "mall-user"))
+                        serviceTokenSigner.sign("mall-gateway", "mall-user", "GET", "/internal/auth/version/" + userId, ""))
                 .retrieve()
                 .bodyToMono(TokenVersionResponse.class)
                 .timeout(Duration.ofSeconds(3))

@@ -64,6 +64,7 @@
         <dependency>
             <groupId>com.mallagent</groupId>
             <artifactId>mall-trade</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.mallagent</groupId>

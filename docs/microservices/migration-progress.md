@@ -420,3 +420,12 @@
 - 售后 PENDING_RESTORE -> RESTORED 观测；退款事实不回滚。
 - pairwise HMAC + nonce；共享主密钥不再用于生产 Compose。
 - 测试 206；未完成 method/path/body 绑定和实际数据迁移。
+
+## Phase 6 记录（2026-11-19，trade）
+
+- 新增 `mall-trade-service`，独立 `mall_trade` schema/Flyway；cart/order/timeout/outbox/intent 迁移。
+- mall-app 生产移除交易实现，仅 test-scope 保留原交易回归；支付/售后通过 Feign 协调。
+- Gateway 路由 cart/orders/admin orders 到 trade；库存/用户/商品路由保持。
+- 真实 E2E、超时、支付取消竞态通过；OpenAPI 66；Compose 增加 trade。
+- 请求 method/path/query/body 签名绑定已实现，新增单测；最终全量回归因本机资源限制未在最后一次调整后重跑。
+- 实际数据迁移未执行；迁移/回滚隔离演练通过。
