@@ -8,6 +8,7 @@ import com.mallagent.module.inventory.api.dto.StockCommand;
 import com.mallagent.module.inventory.api.dto.StockItem;
 import com.mallagent.module.inventory.api.dto.StockRestoreCommand;
 import com.mallagent.module.order.mapper.OrderInfoMapper;
+import com.mallagent.module.aftersale.mapper.AfterSaleOrderMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
@@ -31,26 +32,36 @@ public class OutboxInventoryEventRecorder implements InventoryEventRecorder {
     private final ObjectMapper objectMapper;
     private final InventoryStockClient inventoryStockClient;
     private final OrderInfoMapper orderInfoMapper;
+    private final AfterSaleOrderMapper afterSaleOrderMapper;
+
+    @org.springframework.beans.factory.annotation.Value("${mallagent.test.outbox-only:false}")
+    private boolean outboxOnly;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void recordConfirm(String orderNo, List<StockItem> items) {
         String eventId = record("INVENTORY_CONFIRM", orderNo, null, items);
-        afterCommit(() -> confirmNow(eventId, orderNo, items));
+        if (!outboxOnly) {
+            afterCommit(() -> confirmNow(eventId, orderNo, items));
+        }
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void recordRelease(String orderNo, List<StockItem> items) {
         String eventId = record("INVENTORY_RELEASE", orderNo, null, items);
-        afterCommit(() -> releaseNow(eventId, orderNo, items));
+        if (!outboxOnly) {
+            afterCommit(() -> releaseNow(eventId, orderNo, items));
+        }
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = Exception.class)
     public void recordRestore(String afterSaleNo, String orderNo, List<StockItem> items) {
         String eventId = record("INVENTORY_RESTORE", afterSaleNo, orderNo, items);
-        afterCommit(() -> restoreNow(eventId, afterSaleNo, orderNo, items));
+        if (!outboxOnly) {
+            afterCommit(() -> restoreNow(eventId, afterSaleNo, orderNo, items));
+        }
     }
 
     private String record(String type, String bizNo, String refBizNo, List<StockItem> items) {
@@ -100,6 +111,7 @@ public class OutboxInventoryEventRecorder implements InventoryEventRecorder {
                             List<StockItem> items) {
         try {
             inventoryStockClient.restore(new StockRestoreCommand(afterSaleNo, orderNo, items));
+            afterSaleOrderMapper.updateInventoryStatus(afterSaleNo, "RESTORED", null, 0, null);
             outboxEventMapper.markPublishedByEventId(eventId);
         } catch (Exception ex) {
             log.warn("即时库存回补失败，保留 Outbox 重试 afterSaleNo={}", afterSaleNo, ex);

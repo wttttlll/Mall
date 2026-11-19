@@ -23,6 +23,7 @@ public class OutboxEvent {
     private Integer retryCount;
     private LocalDateTime nextRetryAt;
     private LocalDateTime leaseUntil;
+    private String leaseToken;
     private String lastError;
     private LocalDateTime createdAt;
     private LocalDateTime publishedAt;

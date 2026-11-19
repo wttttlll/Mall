@@ -50,6 +50,18 @@ function Get-EnvValue {
     return $Default
 }
 
+function Get-InternalPairs {
+    param($Values, [string[]]$Pairs)
+    $parts = foreach ($pair in $Pairs) {
+        $key = $pair.Split('|')[0]
+        $envName = $pair.Split('|')[1]
+        $value = Get-EnvValue $Values $envName ''
+        if (-not $value) { throw "Missing $envName in .env" }
+        "$key=$value"
+    }
+    return ($parts -join ',')
+}
+
 function Wait-HttpOk {
     param([string]$Url, [int]$Seconds, [string]$Label)
     $deadline = (Get-Date).AddSeconds($Seconds)
@@ -171,6 +183,7 @@ try {
     Pop-Location
 }
 
+$env:MALL_INTERNAL_PAIR_SECRETS = Get-InternalPairs $envValues @("mall-app:mall-user|MALL_INTERNAL_APP_USER_SECRET","mall-app:mall-product|MALL_INTERNAL_APP_PRODUCT_SECRET","mall-app:mall-inventory|MALL_INTERNAL_APP_INVENTORY_SECRET")
 $env:SERVER_PORT = "$backendPort"
 $env:MANAGEMENT_PORT = "$backendManagementPort"
 $backendJar = Join-Path $Root 'mall-app\target\mall-app-0.0.1-SNAPSHOT.jar'
@@ -183,6 +196,7 @@ Set-Content -LiteralPath (Join-Path $RunDir 'backend.pid') -Value $backend.Id
 Write-Host "mall-app started, PID $($backend.Id), port $backendPort" -ForegroundColor Green
 
 # mall-user needs its own DB credentials and private key. Only this process gets them.
+$env:MALL_INTERNAL_PAIR_SECRETS = Get-InternalPairs $envValues @("mall-app:mall-user|MALL_INTERNAL_APP_USER_SECRET","mall-gateway:mall-user|MALL_INTERNAL_GATEWAY_USER_SECRET","mall-product:mall-user|MALL_INTERNAL_PRODUCT_USER_SECRET","mall-inventory:mall-user|MALL_INTERNAL_INVENTORY_USER_SECRET")
 $env:SERVER_PORT = "$userPort"
 $env:MANAGEMENT_PORT = "$userManagementPort"
 $env:MYSQL_DATABASE = $env:MALL_USER_DB_NAME
@@ -199,6 +213,7 @@ Write-Host "mall-user started, PID $($user.Id), port $userPort" -ForegroundColor
 Wait-HttpOk -Url "http://localhost:$userManagementPort/actuator/health/readiness" -Seconds 150 -Label 'mall-user readiness'
 
 # mall-product uses its own DB account and public key only.
+$env:MALL_INTERNAL_PAIR_SECRETS = Get-InternalPairs $envValues @("mall-app:mall-product|MALL_INTERNAL_APP_PRODUCT_SECRET","mall-inventory:mall-product|MALL_INTERNAL_INVENTORY_PRODUCT_SECRET","mall-product:mall-user|MALL_INTERNAL_PRODUCT_USER_SECRET")
 $env:SERVER_PORT = "$productPort"
 $env:MANAGEMENT_PORT = "$productManagementPort"
 $env:MYSQL_DATABASE = $env:MALL_PRODUCT_DB_NAME
@@ -218,6 +233,7 @@ Write-Host "mall-product started, PID $($product.Id), port $productPort" -Foregr
 Wait-HttpOk -Url "http://localhost:$productManagementPort/actuator/health/readiness" -Seconds 150 -Label 'mall-product readiness'
 
 # mall-inventory uses its own DB, public key only, and RabbitMQ command consumer.
+$env:MALL_INTERNAL_PAIR_SECRETS = Get-InternalPairs $envValues @("mall-app:mall-inventory|MALL_INTERNAL_APP_INVENTORY_SECRET","mall-inventory:mall-user|MALL_INTERNAL_INVENTORY_USER_SECRET","mall-inventory:mall-product|MALL_INTERNAL_INVENTORY_PRODUCT_SECRET")
 $env:SERVER_PORT = "$inventoryPort"
 $env:MANAGEMENT_PORT = "$inventoryManagementPort"
 $env:MYSQL_DATABASE = $env:MALL_INVENTORY_DB_NAME
@@ -243,6 +259,7 @@ $env:MALL_INTERNAL_ALLOWED_CALLERS = ''
 $env:JWT_PRIVATE_KEY_PATH = $savedPrivateKeyPath
 
 # SERVER_PORT has higher precedence than the GATEWAY_PORT placeholder in application.yml.
+$env:MALL_INTERNAL_PAIR_SECRETS = Get-InternalPairs $envValues @("mall-gateway:mall-user|MALL_INTERNAL_GATEWAY_USER_SECRET")
 $env:SERVER_PORT = "$gatewayPort"
 $env:GATEWAY_PORT = "$gatewayPort"
 $env:GATEWAY_MANAGEMENT_PORT = "$gatewayManagementPort"

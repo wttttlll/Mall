@@ -8,8 +8,9 @@ import com.mallagent.module.inventory.api.dto.StockCommand;
 import com.mallagent.module.inventory.api.dto.StockRestoreCommand;
 import com.mallagent.module.inventory.api.dto.StockSnapshot;
 import feign.FeignException;
-import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.beans.factory.annotation.Value;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -17,14 +18,22 @@ import java.util.List;
 
 @Service
 @Profile("!test")
-@RequiredArgsConstructor
 public class InventoryStockApiFeignAdapter implements InventoryStockApi {
 
     private final InventoryStockClient client;
+    private final AtomicBoolean failpointArmed;
+
+    public InventoryStockApiFeignAdapter(InventoryStockClient client,
+            @Value("${MALLAGENT_TEST_FAILPOINT_RESERVE_DROP:false}") boolean failpoint) {
+        this.client = client;
+        this.failpointArmed = new AtomicBoolean(failpoint);
+    }
 
     @Override
     public void lock(StockCommand command) {
-        call(() -> client.reserve(command));
+        String failpoint = failpointArmed.compareAndSet(true, false)
+                ? "RESERVE_COMMIT_DROP" : null;
+        call(() -> client.reserve(command, failpoint));
     }
 
     @Override

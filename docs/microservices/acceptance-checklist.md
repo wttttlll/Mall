@@ -601,3 +601,16 @@ kubectl rollout status deployment/mall-gateway -n mallagent
 | 运维负责人 | Compose/K8s/监控/告警 | |
 
 > 完成本清单不代表“生产就绪”；生产前仍需 HTTPS、密钥轮换、备份恢复演练、容量评估、安全扫描与合规检查。
+
+## Phase 5.1 补强验收（2026-11-19 已完成）
+
+- [x] Reserve 响应丢失：503、intent RESERVING、同 key 重试 201、仅一 operation/order。
+- [x] 孤立预留：stale 后 ABORTED/RELEASED；迟到 Reserve 拒绝。
+- [x] Publisher ACK 后 halt：lease 回收、同 Event ID 重发、库存一次。
+- [x] Consumer ACK 前 halt：同 Event ID 重投、Inbox 幂等、库存一次。
+- [x] 库存网络隔离：用户/商品可用、订单 503、恢复重试成功。
+- [x] 售后 COMPLETED + PENDING_RESTORE -> RESTORED；内部状态可查。
+- [x] pair HMAC + nonce；跨 caller 伪造单测失败。
+- [x] 生产 JAR 无库存实现/本地库存 Service/Mapper。
+- [ ] HTTP method/path/body 签名绑定未实现。
+- [x] 后端 206、前端 13、OpenAPI 66、Compose 10 组件。

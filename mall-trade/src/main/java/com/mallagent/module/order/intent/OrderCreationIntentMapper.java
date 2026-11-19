@@ -14,10 +14,10 @@ public interface OrderCreationIntentMapper extends BaseMapper<OrderCreationInten
     @Select("""
             SELECT id, order_no, user_id, idempotency_key, status, payload, last_error, created_at, updated_at
             FROM order_creation_intent
-            WHERE status = 'RESERVING' AND created_at < DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 60 SECOND)
+            WHERE status = 'RESERVING' AND created_at < DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL #{seconds} SECOND)
             ORDER BY id LIMIT 100
             """)
-    List<OrderCreationIntent> selectStaleReserving();
+    List<OrderCreationIntent> selectStaleReserving(@Param("seconds") int seconds);
 
     @Update("""
             UPDATE order_creation_intent

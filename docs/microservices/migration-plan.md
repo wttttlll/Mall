@@ -852,3 +852,7 @@ Phase 0 基线
 - 不重写前端。
 - 不删除测试或降低断言。
 - 不在未确认的情况下修改技术栈版本。
+
+## Phase 5.1 补强（2026-11-19 已完成）
+
+Phase 5 后新增小范围可靠性与安全补强：Reserve 响应丢失、Publisher/Consumer 精确窗口、库存网络隔离、售后回补状态、pairwise HMAC。不扩大服务拆分；Phase 6 仍为 trade。

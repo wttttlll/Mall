@@ -14,7 +14,7 @@ public interface OutboxEventMapper extends BaseMapper<OutboxEvent> {
 
     @Select("""
             SELECT id, event_id, event_type, business_type, biz_no, ref_biz_no, payload,
-                   status, retry_count, next_retry_at, lease_until, last_error,
+                   status, retry_count, next_retry_at, lease_until, lease_token, last_error,
                    created_at, published_at
             FROM outbox_event
             WHERE status = 'PENDING' AND next_retry_at <= CURRENT_TIMESTAMP(3)
@@ -26,17 +26,18 @@ public interface OutboxEventMapper extends BaseMapper<OutboxEvent> {
     @Update("""
             UPDATE outbox_event
             SET status = 'PUBLISHING',
-                lease_until = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 30 SECOND)
+                lease_until = DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 30 SECOND),
+                lease_token = #{token}
             WHERE id = #{id} AND status = 'PENDING'
             """)
-    int claim(@Param("id") Long id);
+    int claim(@Param("id") Long id, @Param("token") String token);
 
     @Update("""
             UPDATE outbox_event
             SET status = 'PUBLISHED', published_at = CURRENT_TIMESTAMP(3), last_error = NULL
-            WHERE id = #{id} AND status = 'PUBLISHING'
+            WHERE id = #{id} AND status = 'PUBLISHING' AND lease_token = #{token}
             """)
-    int markPublished(@Param("id") Long id);
+    int markPublished(@Param("id") Long id, @Param("token") String token);
 
     @Update("""
             UPDATE outbox_event
@@ -46,13 +47,13 @@ public interface OutboxEventMapper extends BaseMapper<OutboxEvent> {
                     INTERVAL LEAST(300, POW(2, LEAST(retry_count + 1, 8))) SECOND),
                 last_error = #{error},
                 lease_until = NULL
-            WHERE id = #{id}
+            WHERE id = #{id} AND status = 'PUBLISHING' AND lease_token = #{token}
             """)
-    int markFailed(@Param("id") Long id, @Param("error") String error);
+    int markFailed(@Param("id") Long id, @Param("token") String token, @Param("error") String error);
 
     @Update("""
             UPDATE outbox_event
-            SET status = 'PENDING', lease_until = NULL
+            SET status = 'PENDING', lease_until = NULL, lease_token = NULL
             WHERE status = 'PUBLISHING' AND lease_until < CURRENT_TIMESTAMP(3)
             """)
     int recoverExpiredLeases();

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 public interface AfterSaleOrderMapper extends BaseMapper<AfterSaleOrder> {
 
     @Select("""
-            SELECT id, after_sale_no, order_no, user_id, status, refund_amount,
+            SELECT id, after_sale_no, order_no, user_id, status, inventory_status, inventory_error, inventory_retry_count, inventory_next_retry_at, refund_amount,
                    reason, description, reject_reason, reviewed_by, reviewed_at,
                    completed_by, completed_at, created_at, updated_at
             FROM after_sale_order
@@ -22,7 +22,7 @@ public interface AfterSaleOrderMapper extends BaseMapper<AfterSaleOrder> {
     AfterSaleOrder selectByAfterSaleNo(@Param("afterSaleNo") String afterSaleNo);
 
     @Select("""
-            SELECT id, after_sale_no, order_no, user_id, status, refund_amount,
+            SELECT id, after_sale_no, order_no, user_id, status, inventory_status, inventory_error, inventory_retry_count, inventory_next_retry_at, refund_amount,
                    reason, description, reject_reason, reviewed_by, reviewed_at,
                    completed_by, completed_at, created_at, updated_at
             FROM after_sale_order
@@ -32,7 +32,7 @@ public interface AfterSaleOrderMapper extends BaseMapper<AfterSaleOrder> {
     AfterSaleOrder selectByAfterSaleNoForUpdate(@Param("afterSaleNo") String afterSaleNo);
 
     @Select("""
-            SELECT id, after_sale_no, order_no, user_id, status, refund_amount,
+            SELECT id, after_sale_no, order_no, user_id, status, inventory_status, inventory_error, inventory_retry_count, inventory_next_retry_at, refund_amount,
                    reason, description, reject_reason, reviewed_by, reviewed_at,
                    completed_by, completed_at, created_at, updated_at
             FROM after_sale_order
@@ -72,6 +72,7 @@ public interface AfterSaleOrderMapper extends BaseMapper<AfterSaleOrder> {
     @Update("""
             UPDATE after_sale_order
             SET status = 'COMPLETED',
+                inventory_status = 'PENDING_RESTORE',
                 completed_by = #{operatorId},
                 completed_at = #{completedAt},
                 updated_at = CURRENT_TIMESTAMP(3)
@@ -80,4 +81,27 @@ public interface AfterSaleOrderMapper extends BaseMapper<AfterSaleOrder> {
     int markCompleted(@Param("afterSaleNo") String afterSaleNo,
                       @Param("operatorId") Long operatorId,
                       @Param("completedAt") LocalDateTime completedAt);
+
+    @Update("""
+            UPDATE after_sale_order
+            SET inventory_status = #{status},
+                inventory_error = #{error},
+                inventory_retry_count = inventory_retry_count + #{retryDelta},
+                inventory_next_retry_at = #{nextRetryAt},
+                updated_at = CURRENT_TIMESTAMP(3)
+            WHERE after_sale_no = #{afterSaleNo}
+            """)
+    int updateInventoryStatus(@Param("afterSaleNo") String afterSaleNo,
+                              @Param("status") String status,
+                              @Param("error") String error,
+                              @Param("retryDelta") int retryDelta,
+                              @Param("nextRetryAt") LocalDateTime nextRetryAt);
+
+    @Select("""
+            SELECT after_sale_no
+            FROM after_sale_order
+            WHERE inventory_status = 'PENDING_RESTORE'
+            ORDER BY id LIMIT #{limit}
+            """)
+    java.util.List<String> selectPendingRestore(@Param("limit") int limit);
 }

@@ -337,13 +337,13 @@ com.mallagent.<module>
 
 ### 12.0 微服务迁移阶段（2026-11-18 起）
 
-- 当前状态：**Phase 0–5 已完成（2026-11-18 至 2026-11-19）**。Phase 5 已拆分 `mall-inventory`、`mall_inventory` schema、库存预留状态机、Outbox/RabbitMQ、库存对账；Phase 6（交易服务拆分）尚未开始，等待技术负责人确认。
+- 当前状态：**Phase 0–5.1 已完成（2026-11-18 至 2026-11-19）**。Phase 5.1 完成 Reserve 响应丢失/Publisher/Consumer 精确窗口、库存网络隔离、售后回补状态、pairwise HMAC 与 nonce 加固；Phase 6（交易服务拆分）尚未开始，等待技术负责人确认。
 - 最终服务划分、JWT 方案、数据库方案、一致性方案和迁移节奏见：
   - `docs/microservices/architecture-decisions.md`
   - `docs/microservices/migration-progress.md`
   - `docs/microservices/migration-plan.md`
   - `docs/microservices/target-architecture.md`
-- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1/2/3/4/5 已通过，Phase 6 未开始。
+- 每个阶段验收后停止并等待技术负责人确认；Phase 0/1/2/3/4/5/5.1 已通过，Phase 6 未开始。
 - 迁移期间，本文件第 3.2 节的“迁移前单模块结构”仅作为历史基线；实际工程结构以 `target-architecture.md` 为准。
 - 迁移期间不增加优惠券、秒杀、Elasticsearch、AI Agent 等新业务功能。
 

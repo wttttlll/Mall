@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Collection;
@@ -20,6 +22,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/internal/inventory")
 public class InternalInventoryController {
+
+    @Value("${MALLAGENT_TEST_FAILPOINTS_ENABLED:false}")
+    private boolean testFailpointsEnabled;
 
     private final InventoryCommandService commandService;
     private final InventoryService inventoryService;
@@ -31,8 +36,15 @@ public class InternalInventoryController {
     }
 
     @PostMapping("/reservations")
-    public InventoryOperationView reserve(@RequestBody StockCommand command) {
-        return commandService.reserve(command);
+    public InventoryOperationView reserve(@RequestBody StockCommand command,
+                                          @RequestHeader(value = "X-Phase5-Failpoint", required = false)
+                                          String failpoint) {
+        InventoryOperationView view = commandService.reserve(command);
+        if (testFailpointsEnabled && "RESERVE_COMMIT_DROP".equals(failpoint)) {
+            // 事务已提交，故意在响应阶段失败，模拟调用方未收到成功响应。
+            throw new IllegalStateException("phase5.1 failpoint: reserve committed, response dropped");
+        }
+        return view;
     }
 
     @PostMapping("/confirmations")

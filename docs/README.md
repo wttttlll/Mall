@@ -43,7 +43,7 @@
 
 ## 3. 微服务改造文档
 
-> 状态：Phase 0–5 已完成（2026-11-18 至 2026-11-19）。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-app`；用户/商品/库存各自独立 schema，交易/支付/售后/内容仍在 `mallagent`。Phase 6（trade）尚未开始。
+> 状态：Phase 0–5.1 已完成（2026-11-18 至 2026-11-19）。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-app`；用户/商品/库存各自独立 schema，交易/支付/售后/内容仍在 `mallagent`。Phase 6（trade）尚未开始。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -67,6 +67,9 @@
 | [`microservices/reliable-message-design.md`](microservices/reliable-message-design.md) | RabbitMQ 拓扑、Outbox、消费幂等 |
 | [`microservices/reconciliation-design.md`](microservices/reconciliation-design.md) | 订单意图/库存状态补偿与对账 |
 | [`microservices/phase5-fault-injection-report.md`](microservices/phase5-fault-injection-report.md) | Phase 5 故障注入矩阵与未执行项 |
+| [`microservices/phase5.1-report.md`](microservices/phase5.1-report.md) | Phase 5.1 精确故障窗口、售后回补状态与 pair 密钥 |
+| [`microservices/phase5.1-fault-injection-report.md`](microservices/phase5.1-fault-injection-report.md) | Phase 5.1 故障矩阵与剩余风险 |
+| [`microservices/service-authentication-design.md`](microservices/service-authentication-design.md) | caller-target pair HMAC、nonce 与边界 |
 | [`microservices/migration-progress.md`](microservices/migration-progress.md) | Phase 0–10 状态、验收证据、提交与遗留问题 |
 
 ## 4. 每阶段文档门禁

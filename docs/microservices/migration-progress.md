@@ -410,3 +410,13 @@
 | 2026-11-18 | Phase 3 补充 | 修复权限版本回写竞态、管理端权威校验、服务令牌 target/allowlist；前端 13/13、build 成功；后端 192 |
 | 2026-11-18 | Phase 4 | 完成 product 拆分、8 表 schema、Feign、Gateway 路由；192 测试、66 路径 OpenAPI、专用库 E2E/故障/Compose 通过；实际数据迁移待统一执行 |
 | 2026-11-19 | Phase 5 | 完成 inventory 拆分、预留状态机、Outbox/RabbitMQ、Saga/对账；205 测试、66 路径 OpenAPI、专用库 E2E/故障/迁移演练通过；实际数据切换待统一执行 |
+
+## 8. Phase 5.1 补强记录（2026-11-19）
+
+- Reserve 响应丢失：503 后 operation RESERVED、intent RESERVING；同 key 重试 201 且仅一订单/一预留；孤儿预留回收。
+- Outbox Publisher ACK 后宕机：lease 回收、同 Event ID 重发、库存只变更一次。
+- Consumer ACK 前宕机：同 Event ID 重投，Inbox 幂等。
+- 库存网络隔离：用户/商品可用，订单 503，恢复后重试成功。
+- 售后 PENDING_RESTORE -> RESTORED 观测；退款事实不回滚。
+- pairwise HMAC + nonce；共享主密钥不再用于生产 Compose。
+- 测试 206；未完成 method/path/body 绑定和实际数据迁移。

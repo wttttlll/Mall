@@ -86,6 +86,23 @@ class JwtSecurityTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void pairwiseSecretsCannotImpersonateAnotherCaller() {
+        InternalAuthProperties app = new InternalAuthProperties();
+        app.setPairSecrets("mall-app:mall-user=" + "a".repeat(32)
+                + ",mall-product:mall-user=" + "p".repeat(32));
+        InternalAuthProperties product = new InternalAuthProperties();
+        product.setPairSecrets("mall-product:mall-user=" + "p".repeat(32));
+        ServiceTokenSigner appSigner = new ServiceTokenSigner(app);
+        ServiceTokenSigner productSigner = new ServiceTokenSigner(product);
+        ServiceTokenVerifier verifier = new ServiceTokenVerifier(app);
+
+        String appToken = appSigner.sign("mall-app", "mall-user");
+        assertThat(verifier.verify(appToken, "mall-user")).isEqualTo("mall-app");
+        assertThatThrownBy(() -> productSigner.sign("mall-app", "mall-user"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private JwtProperties properties(KeyPair pair, String issuer, String audience) {
         JwtProperties properties = new JwtProperties();
         properties.setPrivateKey(Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded()));

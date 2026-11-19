@@ -13,6 +13,11 @@ public class InventoryCommandConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(InventoryCommandConsumer.class);
 
+    @org.springframework.beans.factory.annotation.Value("${MALLAGENT_TEST_FAILPOINTS_ENABLED:false}")
+    private boolean testFailpointsEnabled;
+    @org.springframework.beans.factory.annotation.Value("${MALLAGENT_TEST_FAILPOINT_CONSUMER_AFTER_COMMIT:false}")
+    private boolean failpointAfterCommit;
+
     private final InventoryCommandService commandService;
     private final RetryTemplate retryTemplate = RetryTemplate.builder()
             .maxAttempts(3)
@@ -35,5 +40,21 @@ public class InventoryCommandConsumer {
                     event.refBizNo(), event.items());
             return null;
         });
+        if (testFailpointsEnabled && failpointAfterCommit && markFailpointOnce()) {
+            Runtime.getRuntime().halt(98);
+        }
+    }
+
+    private boolean markFailpointOnce() {
+        try {
+            java.nio.file.Path marker = java.nio.file.Path.of("/tmp/phase51-consumer-failpoint-used");
+            if (java.nio.file.Files.exists(marker)) {
+                return false;
+            }
+            java.nio.file.Files.createFile(marker);
+            return true;
+        } catch (Exception ex) {
+            return false;
+        }
     }
 }

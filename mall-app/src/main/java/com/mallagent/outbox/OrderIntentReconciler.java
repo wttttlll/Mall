@@ -30,9 +30,12 @@ public class OrderIntentReconciler {
     private final InventoryStockClient inventoryStockClient;
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Value("${mallagent.order.intent-stale-seconds:60}")
+    private int staleSeconds;
+
     @Scheduled(fixedDelayString = "${mallagent.order.intent-reconcile-interval-ms:5000}")
     public void reconcile() {
-        for (OrderCreationIntent intent : intentMapper.selectStaleReserving()) {
+        for (OrderCreationIntent intent : intentMapper.selectStaleReserving(staleSeconds)) {
             try {
                 if (orderInfoMapper.selectByOrderNo(intent.getOrderNo()) != null) {
                     intentMapper.updateStatus(intent.getOrderNo(), "COMPLETED", null);

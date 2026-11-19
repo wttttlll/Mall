@@ -27,6 +27,10 @@ public class AfterSaleOrder {
     private Long userId;
 
     private String status;
+    private String inventoryStatus;
+    private String inventoryError;
+    private Integer inventoryRetryCount;
+    private java.time.LocalDateTime inventoryNextRetryAt;
 
     private BigDecimal refundAmount;
 

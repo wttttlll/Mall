@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 
 import java.util.Collection;
 import java.util.List;
@@ -17,7 +18,9 @@ import java.util.List;
 public interface InventoryStockClient {
 
     @PostMapping("/reservations")
-    InventoryOperationSnapshot reserve(@RequestBody StockCommand command);
+    InventoryOperationSnapshot reserve(@RequestBody StockCommand command,
+                                        @RequestHeader(value = "X-Phase5-Failpoint", required = false)
+                                        String failpoint);
 
     @PostMapping("/confirmations")
     InventoryOperationSnapshot confirm(@RequestBody StockCommand command);

@@ -22,7 +22,15 @@ public class ServiceTokenSigner {
 
     public ServiceTokenSigner(InternalAuthProperties properties) {
         this.properties = properties;
-        if (properties.getTokenSecret() == null
+        String pairs = properties.getPairSecrets();
+        if (pairs != null && !pairs.isBlank()) {
+            for (String pair : pairs.split(",")) {
+                String[] parts = pair.split("=", 2);
+                if (parts.length != 2 || parts[1].trim().getBytes(StandardCharsets.UTF_8).length < 32) {
+                    throw new IllegalStateException("mallagent.internal.pair-secrets 每项至少需要 32 字节");
+                }
+            }
+        } else if (properties.getTokenSecret() == null
                 || properties.getTokenSecret().getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("mallagent.internal.token-secret 至少需要 32 字节");
         }
@@ -36,15 +44,32 @@ public class ServiceTokenSigner {
         String nonce = UUID.randomUUID().toString().replace("-", "");
         String payload = caller + "|" + target + "|" + timestamp + "|" + nonce;
         return payload + "|" + Base64.getUrlEncoder().withoutPadding()
-                .encodeToString(hmac(payload));
+                .encodeToString(hmac(payload, caller, target));
     }
 
-    private byte[] hmac(String payload) {
+    private String secretFor(String caller, String target) {
+        String pairs = properties.getPairSecrets();
+        if (pairs != null && !pairs.isBlank()) {
+            String key = caller + ":" + target;
+            for (String pair : pairs.split(",")) {
+                String[] parts = pair.split("=", 2);
+                if (parts.length == 2 && key.equals(parts[0].trim())) {
+                    return parts[1].trim();
+                }
+            }
+            throw new IllegalArgumentException("缺少服务对密钥 " + key);
+        }
+        return properties.getTokenSecret();
+    }
+
+    private byte[] hmac(String payload, String caller, String target) {
         try {
             Mac mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(new SecretKeySpec(properties.getTokenSecret().getBytes(StandardCharsets.UTF_8),
+            mac.init(new SecretKeySpec(secretFor(caller, target).getBytes(StandardCharsets.UTF_8),
                     HMAC_ALGORITHM));
             return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException ex) {
+            throw ex;
         } catch (Exception ex) {
             throw new IllegalStateException("服务 Token 签名失败", ex);
         }

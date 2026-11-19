@@ -119,7 +119,12 @@ public class OrderService {
                     .map(item -> new StockItem(item.getSkuId(), item.getQuantity()))
                     .toList()));
         } catch (RuntimeException ex) {
-            orderCreationIntentService.abort(orderNo, ex.getMessage());
+            boolean unknownRemoteResult = ex instanceof BusinessException business
+                    && business.getCode() == com.mallagent.common.error.CommonErrorCode
+                    .SERVICE_UNAVAILABLE.code();
+            if (!unknownRemoteResult) {
+                orderCreationIntentService.abort(orderNo, ex.getMessage());
+            }
             throw ex;
         }
 

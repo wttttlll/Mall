@@ -487,3 +487,12 @@ Client -> Gateway
 - [Spring Cloud Alibaba 版本说明](https://sca.aliyun.com/docs/2025.x/overview/version-explain/)
 - [Nacos 认证文档](https://nacos.io/docs/latest/manual/user/auth/)
 - [Nacos 3.0 Admin API](https://nacos.io/en/docs/v3.0/manual/admin/admin-api/)
+
+## 9.5 Phase 5.1 补强记录（2026-11-19）
+
+- Reserve 响应丢失：测试 failpoint；意图保留 RESERVING；同 orderNo 重试幂等；孤儿预留按 stale+operation 回收。
+- Outbox：lease_token fencing、mandatory return、ACK 后 halt 验证、同 Event ID 重发。
+- Consumer：Inbox/operation 同事务，ACK 前 halt 后重投幂等。
+- 售后：inventory_status/error/retry/next_retry + 内部查询 + reconciler。
+- 认证：caller-target pair HMAC + target/allowlist + nonce；共享主密钥退出生产 Compose。
+- 剩余：HTTP method/path/body 签名绑定、pair HMAC 对称边界、实际数据迁移。

@@ -17,6 +17,9 @@ public class InternalAuthProperties {
     /** 服务间 HMAC 共享密钥，至少 32 字节，通过环境变量/Secret 注入。 */
     private String tokenSecret;
 
+    /** caller:target=secret；为空时回退 tokenSecret（测试/兼容）。 */
+    private String pairSecrets;
+
     /** 允许的时钟偏差，默认 5 分钟。 */
     private Duration maxClockSkew = Duration.ofMinutes(5);
 

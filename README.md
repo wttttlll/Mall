@@ -2,7 +2,7 @@
 
 MallAgent 是一个从零开发的 MVP 电商项目：Java 后端按**增量微服务**迁移，前端使用 **Vue 3 + Vite**。Phase 1 完成 Maven 多模块化；Phase 2 接入 **mall-gateway + Nacos 3.0.3**；Phase 3 拆出 **mall-user** 并启用 RS256/Redis 权限版本/Feign 服务身份；Phase 4 拆出 **mall-product**；Phase 5 拆出 **mall-inventory** 并引入 Outbox/RabbitMQ。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-app`。用户数据在 `mall_user`，商品在 `mall_product`，库存在 `mall_inventory`，交易/支付/售后/内容仍在 `mallagent`。前端位于 `frontend/`。
 
-当前进度：阶段 0–5 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 5 后端全量测试 205 个（mall-app 135、mall-product-service 25、mall-user-service 13、mall-inventory-service 13、mall-gateway 9、mall-common-security 6、mall-user 4），0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。交易/支付/售后/内容尚未拆服务；优惠券、复杂物流和部分售后未开始。
+当前进度：阶段 0–5.1 已通过验收；阶段 6/7 的 MVP 简化版（订单、模拟支付）已实现；Vue 用户端和商品/订单/售后/库存管理后台已实现；已完成订单 30 分钟超时自动取消、支付倒计时、简化发货与确认收货、个人中心、商品收藏、商品评价，以及整单售后申请、管理员审核、模拟退款与库存回补。已完成 Windows 一键启停、Docker 前后端多阶段构建、Nginx 反向代理和真实浏览器端到端联调。首页已升级为包含 Hero、六大分类、精选、新品和全部商品的现代商城展示，并内置 60 件可重复初始化的演示商品与自有 SVG 主图。Phase 5.1 后端全量测试 206 个（mall-app 135、mall-product-service 25、mall-user-service 13、mall-inventory-service 13、mall-gateway 9、mall-common-security 7、mall-user 4），0 失败、0 错误、0 跳过；前端 13 个 Vitest 测试通过。交易/支付/售后/内容尚未拆服务；优惠券、复杂物流和部分售后未开始。
 
 > 交付定位：本项目达到**本地演示版 / 学习项目正式交付标准**，不是生产就绪系统。生产部署前必须替换演示密码和示例密钥、关闭不必要的 Swagger、配置 HTTPS、备份和监控。
 
@@ -236,7 +236,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\load-demo-data.ps1 -Local
 | `MALL_PRODUCT_TEST_DB_USER` / `MALL_PRODUCT_TEST_DB_PASSWORD` | product-service 测试库账号（默认 `mall_product`） |
 | `MALL_INVENTORY_TEST_DB_USER` / `MALL_INVENTORY_TEST_DB_PASSWORD` | inventory-service 测试库账号（默认 `mall_inventory`） |
 | `INVENTORY_MQ_EXCHANGE` / `INVENTORY_MQ_QUEUE` / `INVENTORY_MQ_ROUTING_KEY` / `INVENTORY_MQ_DLX` / `INVENTORY_MQ_DLQ` | 库存命令 RabbitMQ 拓扑；测试使用独立名称 |
-| `MALL_INTERNAL_ALLOWED_CALLERS` | 内部接口调用方白名单；user 默认含 `mall-app,mall-gateway,mall-product`，product 默认 `mall-app` |
+| `MALL_INTERNAL_ALLOWED_CALLERS` | 内部接口调用方白名单 |
+| `MALL_INTERNAL_*_SECRET` | Phase 5.1 按 caller→target pair 的 HMAC 密钥；Compose 按服务注入所需 pair |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DATABASE` | Redis 连接 |
 | `RABBITMQ_HOST` / `RABBITMQ_PORT` / `RABBITMQ_USER` / `RABBITMQ_PASSWORD` / `RABBITMQ_VHOST` | RabbitMQ 连接 |
 | `JWT_PRIVATE_KEY_PATH` / `JWT_PUBLIC_KEY_PATH` | RS256 PEM 路径；私钥只给 mall-user，公钥给 gateway/mall-app |
@@ -357,7 +358,7 @@ npm run build
 最近一次验收结果：
 
 ```text
-后端：Tests run: 205（mall-app 135 + mall-product-service 25 + mall-inventory-service 13 + mall-user-service 13 + mall-gateway 9 + mall-common-security 6 + mall-user 4），Failures: 0, Errors: 0, Skipped: 0
+后端：Tests run: 206（mall-app 135 + mall-product-service 25 + mall-inventory-service 13 + mall-user-service 13 + mall-gateway 9 + mall-common-security 7 + mall-user 4），Failures: 0, Errors: 0, Skipped: 0
 前端：4 个测试文件、13 个 Vitest 测试通过
 前端：npm run build 成功
 Docker：5 个服务全部 healthy，Flyway V16
@@ -441,6 +442,9 @@ Docker：5 个服务全部 healthy，Flyway V16
 - [`docs/microservices/phase3-review.md`](docs/microservices/phase3-review.md)：Phase 3 安全补充检查与修复
 - [`docs/microservices/phase4-report.md`](docs/microservices/phase4-report.md)：Phase 4 商品服务拆分、Feign、E2E 与 Phase 5 计划
 - [`docs/microservices/phase5-report.md`](docs/microservices/phase5-report.md)：Phase 5 库存服务、Outbox/RabbitMQ、Saga 与故障注入
+- [`docs/microservices/phase5.1-report.md`](docs/microservices/phase5.1-report.md)：Phase 5.1 精确故障窗口、售后回补状态与 pair 密钥
+- [`docs/microservices/phase5.1-fault-injection-report.md`](docs/microservices/phase5.1-fault-injection-report.md)：Phase 5.1 故障矩阵
+- [`docs/microservices/service-authentication-design.md`](docs/microservices/service-authentication-design.md)：pairwise HMAC 服务认证
 - [`docs/microservices/migration-progress.md`](docs/microservices/migration-progress.md)：迁移阶段状态
 
 ## 约定

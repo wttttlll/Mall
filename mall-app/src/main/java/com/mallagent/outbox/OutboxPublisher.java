@@ -29,10 +29,13 @@ public class OutboxPublisher {
     private String exchange;
     @Value("${INVENTORY_MQ_ROUTING_KEY:inventory.command}")
     private String routingKey;
+    @Value("${MALLAGENT_TEST_FAILPOINT_OUTBOX_AFTER_ACK:false}")
+    private boolean failpointAfterAck;
 
     @jakarta.annotation.PostConstruct
     void configureConverter() {
         rabbitTemplate.setMessageConverter(new Jackson2JsonMessageConverter());
+        rabbitTemplate.setMandatory(true);
     }
 
     @Scheduled(fixedDelayString = "${mallagent.outbox.scan-interval-ms:1000}")
@@ -40,7 +43,8 @@ public class OutboxPublisher {
         outboxEventMapper.recoverExpiredLeases();
         List<OutboxEvent> due = outboxEventMapper.selectDue(50);
         for (OutboxEvent event : due) {
-            if (outboxEventMapper.claim(event.getId()) != 1) {
+            String leaseToken = java.util.UUID.randomUUID().toString();
+            if (outboxEventMapper.claim(event.getId(), leaseToken) != 1) {
                 continue;
             }
             try {
@@ -53,12 +57,32 @@ public class OutboxPublisher {
                 if (!confirm.isAck()) {
                     throw new IllegalStateException("RabbitMQ NACK: " + confirm.getReason());
                 }
-                outboxEventMapper.markPublished(event.getId());
+                if (correlation.getReturned() != null) {
+                    throw new IllegalStateException("RabbitMQ unroutable: "
+                            + correlation.getReturned().getReplyText());
+                }
+                if (failpointAfterAck && markFailpointOnce()) {
+                    Runtime.getRuntime().halt(99);
+                }
+                outboxEventMapper.markPublished(event.getId(), leaseToken);
             } catch (Exception ex) {
                 log.warn("Outbox 发布失败 id={} bizNo={}", event.getId(), event.getBizNo(), ex);
-                outboxEventMapper.markFailed(event.getId(),
+                outboxEventMapper.markFailed(event.getId(), leaseToken,
                         ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
             }
+        }
+    }
+
+    private boolean markFailpointOnce() {
+        try {
+            java.nio.file.Path marker = java.nio.file.Path.of("/tmp/phase51-outbox-failpoint-used");
+            if (java.nio.file.Files.exists(marker)) {
+                return false;
+            }
+            java.nio.file.Files.createFile(marker);
+            return true;
+        } catch (Exception ex) {
+            return false;
         }
     }
 }

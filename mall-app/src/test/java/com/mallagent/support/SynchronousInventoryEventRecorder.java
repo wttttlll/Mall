@@ -6,6 +6,7 @@ import com.mallagent.module.inventory.api.dto.StockCommand;
 import com.mallagent.module.inventory.api.dto.StockItem;
 import com.mallagent.module.inventory.api.dto.StockRestoreCommand;
 import com.mallagent.module.order.mapper.OrderInfoMapper;
+import com.mallagent.module.aftersale.mapper.AfterSaleOrderMapper;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,11 +24,14 @@ public class SynchronousInventoryEventRecorder implements InventoryEventRecorder
 
     private final InventoryStockApi inventoryStockApi;
     private final OrderInfoMapper orderInfoMapper;
+    private final AfterSaleOrderMapper afterSaleOrderMapper;
 
     public SynchronousInventoryEventRecorder(InventoryStockApi inventoryStockApi,
-                                             OrderInfoMapper orderInfoMapper) {
+                                             OrderInfoMapper orderInfoMapper,
+                                             AfterSaleOrderMapper afterSaleOrderMapper) {
         this.inventoryStockApi = inventoryStockApi;
         this.orderInfoMapper = orderInfoMapper;
+        this.afterSaleOrderMapper = afterSaleOrderMapper;
     }
 
     @Override
@@ -48,8 +52,10 @@ public class SynchronousInventoryEventRecorder implements InventoryEventRecorder
 
     @Override
     public void recordRestore(String afterSaleNo, String orderNo, List<StockItem> items) {
-        afterCommit(() -> inventoryStockApi.restore(
-                new StockRestoreCommand(afterSaleNo, orderNo, items)));
+        afterCommit(() -> {
+            inventoryStockApi.restore(new StockRestoreCommand(afterSaleNo, orderNo, items));
+            afterSaleOrderMapper.updateInventoryStatus(afterSaleNo, "RESTORED", null, 0, null);
+        });
     }
 
     private void afterCommit(Runnable action) {
