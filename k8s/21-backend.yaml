@@ -1,0 +1,211 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: mallagent
+  labels:
+    app.kubernetes.io/name: mallagent
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app: mallagent-backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-management
+  namespace: mallagent
+  labels:
+    app.kubernetes.io/name: mallagent
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app: mallagent-backend
+  ports:
+    - name: management
+      port: 8081
+      targetPort: management
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mallagent-backend
+  namespace: mallagent
+  labels:
+    app.kubernetes.io/name: mallagent
+    app.kubernetes.io/component: backend
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 300
+  minReadySeconds: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: mallagent-backend
+  template:
+    metadata:
+      labels:
+        app: mallagent-backend
+        app.kubernetes.io/name: mallagent
+        app.kubernetes.io/component: backend
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: mallagent-backend
+      initContainers:
+        - name: wait-for-schema
+          image: mysql:8.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+          args:
+            - |
+              n=0
+              until mysqladmin ping -h "$MYSQL_HOST" -u"$MYSQL_USER" --silent; do
+                n=$((n+1)); [ "$n" -ge 150 ] && echo "mysql not ready" && exit 1
+                echo "waiting for mysql..."
+                sleep 2
+              done
+              n=0
+              while true; do
+                v=$(mysql -N -s -h "$MYSQL_HOST" -u"$MYSQL_USER" "$MYSQL_DATABASE" \
+                  -e "SELECT version FROM flyway_schema_history WHERE success=1 ORDER BY installed_rank DESC LIMIT 1" \
+                  2>/dev/null || true)
+                if [ "$v" = "$EXPECTED_SCHEMA_VERSION" ]; then
+                  echo "schema ready: $v"
+                  exit 0
+                fi
+                n=$((n+1)); [ "$n" -ge 150 ] && echo "schema not ready: got '$v'" && exit 1
+                echo "waiting for schema $EXPECTED_SCHEMA_VERSION (got '$v')..."
+                sleep 2
+              done
+          envFrom:
+            - configMapRef:
+                name: mallagent-config
+          env:
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: MYSQL_PASSWORD
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      containers:
+        - name: backend
+          image: mallagent-backend:phase3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: mallagent-config
+          env:
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: MYSQL_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: REDIS_PASSWORD
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: RABBITMQ_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: JWT_SECRET
+            - name: ADMIN_INIT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: ADMIN_INIT_PASSWORD
+            - name: ADMIN_INIT_ENABLED
+              value: "false"
+            - name: SPRING_FLYWAY_ENABLED
+              value: "false"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+            successThreshold: 1
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - sleep 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

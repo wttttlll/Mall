@@ -1,0 +1,42 @@
+spring:
+  config:
+    import: ""
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MALL_INVENTORY_TEST_DATABASE:mall_inventory_test}?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    username: ${MALL_INVENTORY_TEST_DB_USER:mall_inventory}
+    password: ${MALL_INVENTORY_TEST_DB_PASSWORD:}
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  data:
+    redis:
+      database: 1
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+mallagent:
+  internal:
+    token-secret: test-internal-secret-0123456789abcdef
+    allowed-callers: mall-app,mall-inventory
+  inventory:
+    mq:
+      exchange: mallagent.inventory.test.exchange
+      queue: mallagent.inventory.test.command.queue
+      routing-key: inventory.test.command
+      dlx: mallagent.inventory.test.dlx
+      dlq: mallagent.inventory.test.command.dlq
+
+logging:
+  level:
+    root: WARN
+    com.mallagent: INFO

@@ -1,55 +1,69 @@
 # MallAgent 系统架构设计
 
-> 适用范围：阶段 0–11。本文记录包边界、依赖规则、数据所有权和横切能力；具体业务设计见 `docs/modules/`。
-> 最后更新：2026-11-02（阶段 6/7 MVP 订单与模拟支付）。
+> 适用范围：阶段 0–11 与微服务迁移 Phase 0–10。本文记录工程结构、模块边界、依赖规则、数据所有权和横切能力；具体业务设计见 `docs/modules/`，微服务迁移见 `docs/microservices/`。
+> 最后更新：2026-11-18（Phase 2 Gateway + Nacos 完成）。
 
 ## 1. 架构形态
 
-- 模块化单体：一个 Spring Boot 进程、一个启动类、一个 MySQL 库。
-- 模块间是进程内方法调用；不引入 RPC、注册中心、API 网关。
-- 同一数据库内的多表写操作使用本地事务；不引入分布式事务。
-- 跨模块异步协作使用 RabbitMQ，接受最终一致，必须幂等与补偿。
-- 数据库是业务事实来源；Redis 只做缓存。购物车状态当前直接查询 MySQL，不使用 Redis 缓存。
+- 当前是**带网关的模块化单体**：`Vue 3 → Nginx → mall-gateway → lb://mall-app`。
+- `mall-gateway` 是独立的 WebFlux 服务，负责路由、Trace、内部头清理和网关异常响应；不实现 JWT/RBAC。
+- `mall-app` 仍承载全部业务模块，使用一个 Spring Boot 进程、一个 MySQL 库；认证仍由 mall-app 完成。
+- `mall-gateway` 与 `mall-app` 注册到 Nacos 3.0.3；Nacos 同时承载少量非敏感远程配置。
+- 模块之间仍是进程内方法调用，不引入 Feign；同一数据库内的多表写操作使用本地事务。
+- 跨模块异步协作预留 RabbitMQ，接受最终一致，必须幂等与补偿；当前尚无生产/消费实现。
+- 数据库是业务事实来源；Redis 只做缓存/令牌存储。购物车状态直接查询 MySQL，不使用 Redis 缓存。
 
-## 2. 单 Maven 模块与包边界
+## 2. 多 Maven 模块与包边界
 
-工程已合并为**一个 Maven 模块**：根 `pom.xml` 的 `artifactId=mallagent`、`packaging=jar`，没有子模块 `pom.xml`。源码统一在根 `src/main/java`、`src/test/java`；“模块”在这里指 `com.mallagent.*` 包边界，不再是 Maven 子模块。
+Phase 1 后，根 `pom.xml` 为聚合父 POM（`packaging=pom`），工程分为：
 
 ```text
-com.mallagent.bootstrap
-      ↓
-com.mallagent.module.user / product / cart / inventory / ...
-      ↓
-com.mallagent.framework
-      ↓
-com.mallagent.common
+mall-common/
+  mall-common-core       # Result、错误码、业务异常
+  mall-common-web        # Servlet/Web、安全、全局异常、OpenAPI
+mall-api/
+  mall-api-user | product | inventory | trade | payment   # 本地 Java 契约 + DTO
+mall-user | product | inventory | trade | payment | aftersale | content
+mall-app                 # 唯一启动器、全局配置、Flyway、测试
 ```
 
-当前包：
+依赖方向：
 
-| 包 | 职责 | 阶段 |
-| --- | --- | --- |
-| `com.mallagent.common` | 统一响应、分页、错误码、业务异常 | 0 |
-| `com.mallagent.framework` | Web、安全、MyBatis-Plus、Redis、RabbitMQ、OpenAPI、异常处理 | 0 |
-| `com.mallagent.bootstrap` | 启动类、系统健康检查、全局配置、Flyway、打包 | 0 |
-| `com.mallagent.module.user` | 用户、RBAC、JWT、收货地址 | 1 |
-| `com.mallagent.module.product` | 分类、品牌、SPU/SKU、规格、状态机、商品查询 | 2 |
-| `com.mallagent.module.cart` | 购物车、幂等添加、MySQL 状态查询 | 3 |
-| `com.mallagent.module.inventory` | 库存锁定/扣减/释放/回补、流水、管理端调整与查询 | 4 |
-| `com.mallagent.module.order` | 购物车下单、库存锁定、订单列表/详情、取消释放 | 6 |
-| `com.mallagent.module.payment` | 模拟支付成功、库存扣减、订单支付状态联动 | 7 |
+```text
+mall-app
+  -> 8 个业务模块
+      -> mall-api-*（只依赖契约，不依赖其他业务实现）
+      -> mall-common-core / mall-common-web
+          -> mall-common-core
+```
 
-后续业务包按阶段加入 `com.mallagent.module.*`，不提前创建。
+当前模块：
+
+| Maven 模块 | 职责 |
+| --- | --- |
+| `mall-common-core` | 统一响应、分页、错误码、业务异常 |
+| `mall-common-web` | Web 过滤器、安全过滤器/JWT、全局异常、Trace、OpenAPI |
+| `mall-api-*` | 跨模块本地 Java 契约与 DTO；不是 Feign |
+| `mall-user` | 用户、RBAC、JWT 签发、收货地址 |
+| `mall-product` | 分类、品牌、SPU/SKU、规格、状态机、商品缓存 |
+| `mall-inventory` | 库存锁定/扣减/释放/回补、流水、管理端 |
+| `mall-trade` | 购物车 + 订单 + 超时取消 + 发货/确认收货 |
+| `mall-payment` | 模拟支付、退款 |
+| `mall-aftersale` | 售后申请/审核/完成 |
+| `mall-content` | 商品收藏 + 商品评价 |
+| `mall-app` | 启动类、安全/MyBatis/Redis/MQ 配置、Flyway、健康检查、测试 |
 
 依赖规则：
 
-- `common` 不依赖业务包，尽量不依赖 Spring。
-- `framework` 只依赖 `common`，不反向依赖业务包。
-- 业务包只能依赖 `framework`、`common` 和必要的其他业务包 `api` 子包。
-- 跨包只能通过对方 `api` 包的接口与 DTO，禁止直接引用 Mapper、实体、Service 实现。
-- 禁止包间循环依赖，禁止跨业务包直接读写对方数据库表。
+- `mall-common-core` 不依赖业务模块，尽量不依赖 Spring。
+- `mall-common-web` 只依赖 `mall-common-core`；不依赖业务模块、MyBatis、JDBC、AMQP、数据库驱动。
+- `mall-api-*` 只依赖 Java/自身 DTO；不依赖任何业务实现模块。
+- 业务模块只能依赖 `mall-common-*` 和必要的 `mall-api-*`；禁止依赖其他业务实现模块。
+- 跨模块只能通过 `mall-api-*` 的接口与 DTO；禁止直接引用其他模块的 Mapper、Entity、Service 实现。
+- 禁止 Maven 依赖环、Spring Bean 依赖环、业务运行时调用环。
+- 禁止跨业务模块直接读写对方数据库表。
 
-> 历史说明：阶段 0–3 曾使用 Maven 多模块布局；阶段 4 步骤 7 前已合并为单 Maven 模块。旧 `mallagent-*` 子模块目录不再存在，历史文档中的模块名称仅表示包边界。
+> 历史说明：阶段 0–3 曾使用 Maven 多模块布局；阶段 4 步骤 7 前合并为单 Maven 模块；Phase 1（2026-11-18）重新拆为多 Maven 模块，但仍是一个可执行 JAR 的模块化单体。
 
 ## 3. 业务包内结构
 
@@ -139,11 +153,12 @@ Redis Key 统一格式：`mallagent:{module}:{biz}:{id}`。缓存必须设置 TT
 
 ## 7. 部署形态
 
-- 本地：Docker Compose 提供 MySQL 8、Redis 7、RabbitMQ 3.13；Windows 脚本启动 Java JAR 和 Vite，保留 IDEA + `npm run dev` 方式。
-- Docker 完整部署：Compose 增加后端多阶段镜像（Maven 构建 + JRE 运行）和前端多阶段镜像（Node 构建 + Nginx 静态资源）；宿主机默认前端 `8088`、后端 `8081`，Nginx 将 `/api/` 反向代理到 `backend:8080`，SPA 路由回落到 `index.html`。
-- 后端：单个 Spring Boot 可执行 JAR；开发库与测试库隔离。
-- 前端：`frontend/` 下的 Vue 3 + Vite 应用，包含用户端与管理后台（`/admin/**`）。开发时 Vite `5173` 通过 `/api` 代理到后端 `8080`；生产构建输出 `frontend/dist`，由反向代理把 `/api` 转发到后端。
-- 生产演进：可在不改业务模块边界的前提下，将 Redis/RabbitMQ 替换为托管服务；当前不设计微服务拆分。
+- 本地：Docker Compose 提供 MySQL 8、Redis 7、RabbitMQ 3.13、Nacos 3.0.3；Windows 脚本提供 Gateway 模式（`start-dev-gateway.ps1`）和单体兼容模式（`start-dev.ps1`）。
+- Docker 完整部署：Compose 包含 MySQL、Redis、RabbitMQ、Nacos、mall-app、mall-gateway、frontend；宿主机前端 `8088`、Gateway `18082/18083`；Nginx 将 `/api/` 反向代理到 `gateway:8080`，SPA 路由回落到 `index.html`。mall-app 不映射宿主端口。
+- 后端：多 Maven 模块构建，`mall-app` 和 `mall-gateway` 生成两个可执行 JAR（`mall-app/target/mall-app-0.0.1-SNAPSHOT.jar`、`mall-gateway/target/mall-gateway-0.0.1-SNAPSHOT.jar`）；开发库与测试库隔离。
+- Nacos：`mallagent-dev` namespace、`MALLAGENT` group；`mall-app`/`mall-gateway` 注册；`mallagent-common.yaml` 只承载非敏感配置。
+- 前端：`frontend/` 下的 Vue 3 + Vite 应用，包含用户端与管理后台（`/admin/**`）。开发时 Vite `5173` 通过 `/api` 代理到 Gateway `8080`；生产构建输出 `frontend/dist`，由 Nginx 把 `/api` 转发到 Gateway。
+- 生产演进：Phase 3 起按 `docs/microservices/migration-plan.md` 逐服务剥离；当前仍是单体业务，不提前引入 Feign/数据库拆分。
 
 ## 8. 演进原则
 

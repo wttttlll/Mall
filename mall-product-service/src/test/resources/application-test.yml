@@ -1,0 +1,38 @@
+spring:
+  config:
+    import: ""
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_PRODUCT_TEST_DATABASE:mall_product_test}?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    username: ${MALL_PRODUCT_TEST_DB_USER:mall_product}
+    password: ${MALL_PRODUCT_TEST_DB_PASSWORD:}
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+
+  data:
+    redis:
+      database: 1
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+mallagent:
+  internal:
+    token-secret: test-internal-secret-0123456789abcdef
+    allowed-callers: mall-app,mall-inventory
+  product:
+    cache:
+      category-tree-ttl: 1h
+      spu-detail-ttl: 30m
+
+logging:
+  level:
+    root: WARN
+    com.mallagent: INFO

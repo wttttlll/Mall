@@ -24,7 +24,7 @@
 | [`requirements.md`](requirements.md) | 需求规格：角色、功能范围、非功能需求、非目标 | ✅ 已建档 | 范围变化时 |
 | [`learning-roadmap.md`](learning-roadmap.md) | 六条技术主线、阶段学习产出、自测问题 | ✅ 已建档 | 每阶段完成后补充 |
 | [`product-module.md`](product-module.md) | 阶段 2 商品模块设计：数据模型、状态机、缓存、API | ✅ 已维护 | 模块变更时 |
-| [`architecture.md`](architecture.md) | 单 Maven 模块、包边界、依赖规则、分层职责、横切能力、部署形态 | ✅ 已维护（2026-11-02） | 架构变化时 |
+| [`architecture.md`](architecture.md) | 多 Maven 模块、Gateway/Nacos 运行形态、模块边界、依赖规则、部署形态 | ✅ 已维护（2026-11-18） | 架构变化时 |
 | [`database.md`](database.md) | 表清单、索引与唯一约束、审计字段约定 | ✅ 已维护 | 每阶段增量 |
 | [`api-design.md`](api-design.md) | 路径与命名规约、错误码清单、分页、幂等头、鉴权约定 | ✅ 已维护 | 每阶段增量 |
 | [`test-plan.md`](test-plan.md) | 测试分层、并发与幂等用例、验收命令 | ✅ 已维护 | 每阶段增量 |
@@ -41,7 +41,39 @@
 
 状态说明：✅ 已有并维护；📝 已确定但未编写；⏳ 待对应阶段产出。
 
-## 3. 每阶段文档门禁
+## 3. 微服务改造文档
+
+> 状态：Phase 0–5.1 已完成（2026-11-18 至 2026-11-19）。当前请求链路为 `Vue 3 → Nginx → mall-gateway → lb://mall-user / lb://mall-product / lb://mall-inventory / lb://mall-app`；用户/商品/库存各自独立 schema，交易/支付/售后/内容仍在 `mallagent`。Phase 6（trade）已完成；Phase 7（payment）尚未开始。
+
+| 文档 | 内容 |
+| --- | --- |
+| [`microservices/current-architecture-analysis.md`](microservices/current-architecture-analysis.md) | 现有架构、模块职责、跨模块调用、事务/Redis/MQ/认证/测试现状 |
+| [`microservices/module-dependency-analysis.md`](microservices/module-dependency-analysis.md) | 模块依赖矩阵、API 契约目录、服务边界评估与调整建议 |
+| [`microservices/target-architecture.md`](microservices/target-architecture.md) | 目标服务划分、版本矩阵、网关/Nacos/安全/部署设计 |
+| [`microservices/database-split-design.md`](microservices/database-split-design.md) | 7 schema/26 表拆分、Flyway 重组、数据迁移与回滚 |
+| [`microservices/distributed-consistency-design.md`](microservices/distributed-consistency-design.md) | 下单/支付/取消/售后 Saga/TCC、幂等、Outbox、对账 |
+| [`microservices/migration-plan.md`](microservices/migration-plan.md) | Phase 0–10 分阶段迁移、文件范围、验证、风险与回滚 |
+| [`microservices/acceptance-checklist.md`](microservices/acceptance-checklist.md) | 全局门禁、每阶段验收命令与通过标准、最终签字 |
+| [`microservices/architecture-decisions.md`](microservices/architecture-decisions.md) | 已确认的 ADR：服务划分、RS256/权限版本、数据库、一致性、版本矩阵 |
+| [`microservices/baseline-report.md`](microservices/baseline-report.md) | Phase 0 真实环境、测试、运行与依赖烟测结果 |
+| [`microservices/phase1-report.md`](microservices/phase1-report.md) | Phase 1 多模块化结果、模块依赖、API/测试/部署验收与回滚 |
+| [`microservices/phase2-report.md`](microservices/phase2-report.md) | Phase 2 Gateway/Nacos 部署、路由、Trace、安全边界、测试与故障恢复 |
+| [`microservices/phase3-report.md`](microservices/phase3-report.md) | Phase 3 user/auth 拆分、RS256、Redis 权限版本、Feign 服务身份、数据迁移/回滚演练与验收 |
+| [`microservices/phase3-review.md`](microservices/phase3-review.md) | Phase 3 安全补充检查：权限版本竞态、管理端权威校验、服务令牌 target/allowlist |
+| [`microservices/phase4-report.md`](microservices/phase4-report.md) | Phase 4 product 拆分、8 表 schema、Feign、E2E、故障恢复与 Phase 5 计划 |
+| [`microservices/phase5-report.md`](microservices/phase5-report.md) | Phase 5 inventory 拆分、状态机、Outbox/RabbitMQ、Saga、E2E 与故障注入 |
+| [`microservices/inventory-state-machine.md`](microservices/inventory-state-machine.md) | 库存预留/确认/释放/回补状态机与幂等 |
+| [`microservices/order-saga-design.md`](microservices/order-saga-design.md) | 订单/支付/取消/售后 Saga 与恢复 |
+| [`microservices/reliable-message-design.md`](microservices/reliable-message-design.md) | RabbitMQ 拓扑、Outbox、消费幂等 |
+| [`microservices/reconciliation-design.md`](microservices/reconciliation-design.md) | 订单意图/库存状态补偿与对账 |
+| [`microservices/phase5-fault-injection-report.md`](microservices/phase5-fault-injection-report.md) | Phase 5 故障注入矩阵与未执行项 |
+| [`microservices/phase5.1-report.md`](microservices/phase5.1-report.md) | Phase 5.1 精确故障窗口、售后回补状态与 pair 密钥 |
+| [`microservices/phase5.1-fault-injection-report.md`](microservices/phase5.1-fault-injection-report.md) | Phase 5.1 故障矩阵与剩余风险 |
+| [`microservices/service-authentication-design.md`](microservices/service-authentication-design.md) | caller-target pair HMAC、nonce 与边界 |
+| [`microservices/phase6-report.md`](microservices/phase6-report.md) | Phase 6 交易服务拆分、支付协调、Outbox、迁移与 E2E |
+| [`microservices/migration-progress.md`](microservices/migration-progress.md) | Phase 0–10 状态、验收证据、提交与遗留问题 |
+
+## 4. 每阶段文档门禁
 
 阶段验收时，除 `development-plan.md` 第 4 节的功能验收项外，还必须逐项确认：
 
@@ -53,7 +85,7 @@
 - [ ] `learning-roadmap.md` 已补充本阶段的自测问题与实际收获
 - [ ] 本索引的状态列已更新
 
-## 4. 编写约定
+## 5. 编写约定
 
 - 全部使用 Markdown，中文书写，文件名为小写英文短横线或下划线连接。
 - 每份文档开头注明适用范围与对应阶段；设计变更时同步修改“最后更新”说明。

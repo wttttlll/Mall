@@ -1,0 +1,166 @@
+# 仅由 scripts/deploy-k8s.ps1 在“创建初始管理员”阶段单独应用，随后删除。
+# 不要把它与最终 backend Deployment 一起长期保留；它的标签不匹配 backend Service。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mallagent-backend-bootstrap
+  namespace: mallagent
+  labels:
+    app.kubernetes.io/name: mallagent
+    app.kubernetes.io/component: backend-bootstrap
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mallagent-backend-bootstrap
+  template:
+    metadata:
+      labels:
+        app: mallagent-backend-bootstrap
+        app.kubernetes.io/name: mallagent
+        app.kubernetes.io/component: backend-bootstrap
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-schema
+          image: mysql:8.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+          args:
+            - |
+              n=0
+              until mysqladmin ping -h "$MYSQL_HOST" -u"$MYSQL_USER" --silent; do
+                n=$((n+1)); [ "$n" -ge 150 ] && echo "mysql not ready" && exit 1
+                echo "waiting for mysql..."
+                sleep 2
+              done
+              n=0
+              while true; do
+                v=$(mysql -N -s -h "$MYSQL_HOST" -u"$MYSQL_USER" "$MYSQL_DATABASE" \
+                  -e "SELECT version FROM flyway_schema_history WHERE success=1 ORDER BY installed_rank DESC LIMIT 1" \
+                  2>/dev/null || true)
+                if [ "$v" = "$EXPECTED_SCHEMA_VERSION" ]; then
+                  echo "schema ready: $v"
+                  exit 0
+                fi
+                n=$((n+1)); [ "$n" -ge 150 ] && echo "schema not ready: got '$v'" && exit 1
+                echo "waiting for schema $EXPECTED_SCHEMA_VERSION (got '$v')..."
+                sleep 2
+              done
+          envFrom:
+            - configMapRef:
+                name: mallagent-config
+          env:
+            - name: MYSQL_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: MYSQL_PASSWORD
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      containers:
+        - name: backend
+          image: mallagent-backend:phase3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: mallagent-config
+          env:
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: MYSQL_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: REDIS_PASSWORD
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: RABBITMQ_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: JWT_SECRET
+            - name: ADMIN_INIT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mallagent-secrets
+                  key: ADMIN_INIT_PASSWORD
+            - name: ADMIN_INIT_ENABLED
+              value: "true"
+            - name: SPRING_FLYWAY_ENABLED
+              value: "false"
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - sleep 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

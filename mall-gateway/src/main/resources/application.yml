@@ -1,0 +1,148 @@
+server:
+  port: ${GATEWAY_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: mall-gateway
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  config:
+    # 远程配置只承载非敏感、可选的公共配置；本地 application.yml 始终保留启动所需最小配置
+    import: optional:nacos:mallagent-common.yaml?group=${NACOS_GROUP:MALLAGENT}&refreshEnabled=true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      connect-timeout: 3s
+      timeout: 3s
+
+  cloud:
+    nacos:
+      server-addr: ${NACOS_ADDR:localhost:8848}
+      username: ${NACOS_USERNAME:nacos}
+      password: ${NACOS_PASSWORD:}
+      discovery:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:MALLAGENT}
+      config:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:MALLAGENT}
+        file-extension: yaml
+
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              # 不自动暴露所有 Nacos 服务
+              enabled: false
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+          routes:
+            - id: mall-user-auth
+              uri: lb://mall-user
+              predicates:
+                - Path=/api/v1/auth/**
+            - id: mall-user-profile
+              uri: lb://mall-user
+              predicates:
+                - Path=/api/v1/users/me/**
+            - id: mall-user-admin-users
+              uri: lb://mall-user
+              predicates:
+                - Path=/api/v1/admin/users/**
+            - id: mall-user-admin-roles
+              uri: lb://mall-user
+              predicates:
+                - Path=/api/v1/admin/roles/**
+            - id: mall-user-admin-permissions
+              uri: lb://mall-user
+              predicates:
+                - Path=/api/v1/admin/permissions/**
+            # 评价仍属于 mall-app/content；必须排在商品通配路由之前。
+            - id: mall-app-product-reviews
+              uri: lb://mall-app
+              predicates:
+                - Path=/api/v1/products/*/reviews
+            - id: mall-product-admin
+              uri: lb://mall-product
+              predicates:
+                - Path=/api/v1/admin/product/**
+            - id: mall-product-public
+              uri: lb://mall-product
+              predicates:
+                - Path=/api/v1/products/**
+            - id: mall-inventory-admin
+              uri: lb://mall-inventory
+              predicates:
+                - Path=/api/v1/admin/inventory/**
+            - id: mall-trade-cart
+              uri: lb://mall-trade
+              predicates:
+                - Path=/api/v1/cart/**
+            - id: mall-trade-orders
+              uri: lb://mall-trade
+              predicates:
+                - Path=/api/v1/orders/**
+            - id: mall-trade-admin-orders
+              uri: lb://mall-trade
+              predicates:
+                - Path=/api/v1/admin/orders/**
+            - id: mall-app-api
+              uri: lb://mall-app
+              predicates:
+                - Path=/api/v1/**
+
+management:
+  server:
+    port: ${GATEWAY_MANAGEMENT_PORT:18084}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: livenessState,ping
+        readiness:
+          include: readinessState
+  metrics:
+    tags:
+      application: mall-gateway
+
+mallagent:
+  jwt:
+    public-key-path: ${JWT_PUBLIC_KEY_PATH:}
+    public-key: ${JWT_PUBLIC_KEY:}
+    issuer: ${JWT_ISSUER:mallagent}
+    audience: ${JWT_AUDIENCE:mallagent-api}
+    key-id: ${JWT_KEY_ID:mallagent-2026-11}
+    clock-skew: ${JWT_CLOCK_SKEW:30s}
+  internal:
+    token-secret: ${MALL_INTERNAL_TOKEN_SECRET:}
+    max-clock-skew: ${MALL_INTERNAL_CLOCK_SKEW:5m}
+
+logging:
+  level:
+    root: INFO
+    com.mallagent: INFO
+    org.springframework.cloud.gateway: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} - %msg%n"
